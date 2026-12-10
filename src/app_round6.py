@@ -54,6 +54,13 @@ NAV = {
         "分派状态总览": "dispatch_status", "用户管理": "users",
     },
 }
+# 演示账号：姓名 + 学号/工号即可登录，密码可留空（学校场景）
+DEMO_ACCOUNTS = [
+    {"name": "刘梦真", "id": "202521180157", "role": "student", "password": ""},
+    {"name": "何老师", "id": "T2026001", "role": "teacher", "password": ""},
+    {"name": "系统管理员", "id": "A2026001", "role": "admin", "password": ""},
+]
+ROLE_NAME_TO_KEY = {meta["name"]: key for key, meta in ROLE_META.items()}
 
 
 def apply_theme(role: str | None = None) -> None:
@@ -94,6 +101,9 @@ def display_frame(frame: pd.DataFrame) -> pd.DataFrame:
 
 
 def init_state() -> None:
+    st.session_state.setdefault("logged_in", False)
+    st.session_state.setdefault("account", None)
+    st.session_state.setdefault("registered_accounts", [])
     st.session_state.setdefault("role", None)
     st.session_state.setdefault("page", "home")
     st.session_state.setdefault("year", DEFAULT_YEAR)
@@ -115,7 +125,32 @@ def init_state() -> None:
 
 def set_page(page: str) -> None:
     st.session_state["page"] = page
+    # 同步侧边栏 radio 的选中项，避免卡片跳转后被旧导航状态拽回
+    role = st.session_state.get("role")
+    if role in NAV:
+        for label, value in NAV[role].items():
+            if value == page:
+                st.session_state["nav_radio"] = label
+                break
     st.rerun()
+
+
+def do_login(account: dict) -> None:
+    st.session_state["logged_in"] = True
+    st.session_state["account"] = account
+    st.session_state["role"] = account["role"]
+    st.session_state["page"] = "home"
+    st.session_state["nav_radio"] = "首页"
+    st.rerun()
+
+
+def find_account(name: str, sid: str, role: str, password: str) -> dict | None:
+    for account in DEMO_ACCOUNTS + st.session_state["registered_accounts"]:
+        if account["name"] == name and account["id"] == sid and account["role"] == role:
+            if account.get("password") and account["password"] != password:
+                return None
+            return account
+    return None
 
 
 def hero(kicker: str, title: str, description: str) -> None:
@@ -138,29 +173,60 @@ def module_grid(cards: list[tuple[str, str, str, str]], columns: int = 3) -> Non
 def login_page() -> None:
     apply_theme()
     st.space("large")
-    hero("COURSE TASK HUB", "课程任务协同中心", "请选择使用角色。不同角色拥有独立导航、首页与任务流程。")
-    columns = st.columns(3, gap="large")
-    descriptions = {
-        "student": "汇总任务与提醒，在全校任务视图和个人课程示范之间切换。",
-        "teacher": "从统一清单维护课程任务，自由定义任务类型并确认上级分派。",
-        "admin": "配置学年学期，完成学科负责人到教师再到学生的多层级分派。",
-    }
-    for column, role in zip(columns, ("student", "teacher", "admin")):
-        meta = ROLE_META[role]
-        with column:
-            st.html(
-                f'<div class="role-card"><div class="role-icon">{meta["icon"]}</div><h3>{meta["name"]}</h3><p>{descriptions[role]}</p></div>',
-            )
-            if st.button(f"进入{meta['name']}", key=f"login_{role}", type="primary", width="stretch"):
-                st.session_state["role"] = role
-                st.session_state["page"] = "home"
-                st.rerun()
+    hero("COURSE TASK HUB", "课程任务协同中心", "中南财经政法大学 · 课程设计演示系统（非官方）。请先注册或登录：姓名 + 学号即可，密码可留空。")
+    _, center, _ = st.columns([1, 1.5, 1])
+    with center:
+        login_tab, register_tab = st.tabs(["登录", "注册"])
+        with login_tab:
+            with st.form("login_form"):
+                name = st.text_input("姓名", placeholder="请输入姓名")
+                sid = st.text_input("学号 / 工号", placeholder="请输入学号或工号")
+                role_label = st.selectbox("身份", ["学生端", "教师端", "管理员端"])
+                password = st.text_input("密码（可选）", type="password", placeholder="学校场景可留空")
+                submitted = st.form_submit_button("登录", type="primary", width="stretch")
+            if submitted:
+                if not name.strip() or not sid.strip():
+                    st.error("姓名和学号不能为空。")
+                else:
+                    account = find_account(name.strip(), sid.strip(), ROLE_NAME_TO_KEY[role_label], password)
+                    if account:
+                        do_login(account)
+                    else:
+                        st.error("姓名、学号或身份不匹配，请先注册，或使用下方演示账号。")
+            st.caption("没有账号？切到「注册」；想快速体验，用下面的演示账号一键登录。")
+            for account in DEMO_ACCOUNTS:
+                meta = ROLE_META[account["role"]]
+                if st.button(f"演示登录 · {meta['name']}（{account['name']}）", key=f"demo_{account['id']}", width="stretch"):
+                    do_login(account)
+        with register_tab:
+            with st.form("register_form"):
+                rname = st.text_input("姓名", key="reg_name", placeholder="请输入姓名")
+                rid = st.text_input("学号 / 工号", key="reg_id", placeholder="请输入学号或工号")
+                rrole_label = st.selectbox("身份", ["学生端", "教师端", "管理员端"], key="reg_role")
+                rpassword = st.text_input("密码（可选，留空即可）", type="password", key="reg_pwd")
+                reg_submitted = st.form_submit_button("注册", type="primary", width="stretch")
+            if reg_submitted:
+                if not rname.strip() or not rid.strip():
+                    st.error("姓名和学号不能为空。")
+                else:
+                    role_key = ROLE_NAME_TO_KEY[rrole_label]
+                    exists = any(a["id"] == rid.strip() for a in DEMO_ACCOUNTS + st.session_state["registered_accounts"])
+                    if exists:
+                        st.warning("该学号已注册，请直接登录。")
+                    else:
+                        st.session_state["registered_accounts"].append({
+                            "name": rname.strip(), "id": rid.strip(), "role": role_key, "password": rpassword,
+                        })
+                        st.success("注册成功！请切到「登录」，用刚才的姓名和学号登录。")
 
 
 def render_sidebar(role: str) -> str:
     meta = ROLE_META[role]
+    account = st.session_state.get("account") or {}
     st.sidebar.markdown(f"## {meta['icon']} 课程任务协同中心")
     st.sidebar.caption(meta["name"])
+    if account:
+        st.sidebar.success(f"欢迎，{account.get('name', '')}（{account.get('id', '')}）")
     configs = st.session_state["year_configs"]
     labels = [item["label"] for item in configs]
     current = st.session_state.get("year", DEFAULT_YEAR)
@@ -178,12 +244,14 @@ def render_sidebar(role: str) -> str:
         requested = "home"
     labels_nav = list(nav)
     current_label = next(label for label, page in nav.items() if page == requested)
-    choice = st.sidebar.radio("功能导航", labels_nav, index=labels_nav.index(current_label))
+    choice = st.sidebar.radio("功能导航", labels_nav, index=labels_nav.index(current_label), key="nav_radio")
     page = nav[choice]
     st.session_state["page"] = page
     st.sidebar.divider()
     st.sidebar.caption(f"当前身份 · {meta['name']}")
-    if st.sidebar.button("切换角色", width="stretch"):
+    if st.sidebar.button("退出登录 / 切换账号", width="stretch"):
+        st.session_state["logged_in"] = False
+        st.session_state["account"] = None
         st.session_state["role"] = None
         st.session_state["page"] = "home"
         st.rerun()
@@ -689,8 +757,12 @@ PAGE_FUNCS = {
 def main() -> None:
     st.set_page_config(page_title="课程任务协同中心", page_icon=":material/school:", layout="wide", initial_sidebar_state="expanded")
     init_state()
+    if not st.session_state.get("logged_in"):
+        login_page()
+        return
     role = st.session_state["role"]
     if role not in ROLE_META:
+        st.session_state["logged_in"] = False
         login_page()
         return
     apply_theme(role)
@@ -698,4 +770,11 @@ def main() -> None:
     if page == "home":
         {"student": student_home, "teacher": teacher_home, "admin": admin_home}[role]()
     else:
+        back_col, crumb_col = st.columns([1, 5])
+        with back_col:
+            if st.button("← 返回首页", key="back_home"):
+                set_page("home")
+        with crumb_col:
+            label = next((name for name, value in NAV[role].items() if value == page), "")
+            st.caption(f"当前位置：首页 / {label}")
         PAGE_FUNCS[page]()
