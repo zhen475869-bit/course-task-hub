@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0",
+  "source": "B类资料三张截图（培养管理/执行计划/样例周课表）——仅抽取字段结构",
+  "privacy": {
+    "level": "脱敏字段字典",
+    "excluded_pii": ["姓名", "学号", "班级", "真实专业名称", "身份证号", "个人成绩", "绩点", "排名", "照片", "联系方式"],
+    "note": "不含任何一条真实选课记录；本目录是字段体系定义，不是个人资料库"
+  },
+  "fields": [
+    {"key": "course_code",   "name": "课程编号", "type": "string", "origin": "官方考表原值", "example": "B0400150"},
+    {"key": "course_name",   "name": "课程名称", "type": "string", "origin": "官方考表原值"},
+    {"key": "college",       "name": "开课单位", "type": "string", "origin": "官方考表原值，共17个"},
+    {"key": "credit",        "name": "学分",     "type": "float",  "origin": "程序化生成", "range": [1.0, 4.0]},
+    {"key": "total_hours",   "name": "总学时",   "type": "int",    "origin": "由学分换算，16学时/学分"},
+    {"key": "assessment",    "name": "考核方式", "type": "enum",   "origin": "程序化生成", "values": ["考试", "考查"]},
+    {"key": "course_nature", "name": "课程性质", "type": "enum",   "origin": "程序化生成", "values": ["通识", "专业核心", "专业选修", "实践"]}
+  ],
+  "real_fields": ["course_code", "course_name", "college"],
+  "simulated_fields": ["credit", "total_hours", "assessment", "course_nature"],
+  "real_anchor": {"courses": 211, "colleges": 17, "exams": 930, "source": "本科生院官方期末考表PDF（23页）"},
+  "outputs": [
+    "data/processed/course_catalog.csv",
+    "data/processed/major_samples.csv",
+    "outputs/major_adaptation.json"
+  ]
+}

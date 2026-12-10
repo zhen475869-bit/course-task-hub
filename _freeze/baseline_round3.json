@@ -1,0 +1,37 @@
+{
+  "created_at": "2026-12-09 20:20",
+  "purpose": "二轮建立、三轮沿用的历史基线；第四轮改进前归档，不再作为当前验收基线",
+  "frozen_numbers": {
+    "real_exams": 930,
+    "colleges": 17,
+    "mock_tasks": 237,
+    "all_tasks": 1167,
+    "personal_tasks": 20,
+    "conflict_count": 7,
+    "peak_load": 1.2,
+    "peak_load_date": "2027-01-11",
+    "load_threshold": 0.5,
+    "sensitivity_thresholds": [0.3, 0.5, 0.8, 1.0, 1.2],
+    "sensitivity_warning_days": [1, 1, 1, 1, 0],
+    "exam_peak_0107": 206,
+    "exam_peak_0111": 154,
+    "type_weight": {"考试": 3.0, "作业": 2.0, "练习": 1.0, "视频": 0.5},
+    "reminder_levels": {"低": 19, "中": 1},
+    "report_pdf_pages_after_round2": 9
+  },
+  "frozen_file_md5_prefix12": {
+    "src/config.py": "337348709eb1",
+    "src/conflict.py": "c0ee9e865f9a",
+    "src/workload.py": "d3864a829df8",
+    "src/reminder.py": "011b3048ef30",
+    "src/wrongbook.py": "84105f3325a2",
+    "src/personal_view.py": "a2ba7d264e98",
+    "src/generate_mock.py": "8772a37d50ee",
+    "src/analyze.py": "e71d4f87149d",
+    "src/merge_tasks.py": "b0d67b21f823",
+    "src/parse_official.py": "c2d9db1c057a",
+    "report.md": "34bb1dfa8c87"
+  },
+  "round3_note": "三轮只做证据对齐：14/17、两个内核、M06 三门；当时未重建基线。本文件保留历史原值。",
+  "round1_report_md5_before_additions": "3dbe8e577ef7"
+}

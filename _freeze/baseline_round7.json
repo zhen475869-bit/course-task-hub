@@ -1,0 +1,64 @@
+{
+  "round": 4,
+  "created_at": "2026-12-09 21:58",
+  "purpose": "第四轮路径B增强后的当前可复现基线；历史基线见 baseline_round3.json",
+  "interpreter": {
+    "path": "C:/Users/LMZ/.workbuddy/binaries/python/envs/default/Scripts/python.exe",
+    "python": "3.13.14",
+    "pandas": "3.1.2",
+    "note": "versions/3.13.12/python.exe 实际自报 3.13.14 但缺 pandas；全量回归使用 default 环境"
+  },
+  "frozen_real_facts": {
+    "real_exams": 930,
+    "colleges": 17,
+    "deduplicated_courses": 211,
+    "real_exams_csv_md5_prefix12": "96c7c7d5c577"
+  },
+  "reproduced_core_numbers": {
+    "mock_tasks": 237,
+    "all_tasks": 1167,
+    "personal_tasks": 20,
+    "conflict_count": 7,
+    "peak_load": 1.2,
+    "peak_load_date": "2027-01-11",
+    "load_threshold": 0.5,
+    "sensitivity_warning_days": [1, 1, 1, 1, 0],
+    "reminder_levels": {"低": 19, "中": 1}
+  },
+  "round4_enhancement": {
+    "route": "B",
+    "major_sample_rows": 42,
+    "college_coverage": "17/17",
+    "robustness_seeds": [20261209, 20261210, 20261211, 20261212, 20261213],
+    "boundary_tests": "15/15",
+    "app_pages": "9/9",
+    "app_exceptions": 0,
+    "report_pdf_pages": 9,
+    "pdf_square_replacement_del": [0, 0, 0]
+  },
+  "file_md5_prefix12": {
+    "src/config.py": "337348709eb1",
+    "src/conflict.py": "c0ee9e865f9a",
+    "src/workload.py": "d3864a829df8",
+    "src/reminder.py": "011b3048ef30",
+    "src/wrongbook.py": "84105f3325a2",
+    "src/personal_view.py": "a2ba7d264e98",
+    "src/generate_mock.py": "8772a37d50ee",
+    "src/analyze.py": "e71d4f87149d",
+    "src/merge_tasks.py": "b0d67b21f823",
+    "src/parse_official.py": "c2d9db1c057a",
+    "src/run_all.py": "8dd2b1a346d5",
+    "src/major_samples.py": "9f67212e7573",
+    "src/validation_suite.py": "a743cbc17ecb",
+    "src/app.py": "2751eb0e69e2",
+    "src/export_pdf.py": "d91dfa8cedba",
+    "report.md": "a3a669762a6a",
+    "README.md": "10b18c48c3f9",
+    "outputs/analysis_results.json": "ae2208a78934",
+    "data/processed/personal_tasks.csv": "a47be0489b8d",
+    "outputs/major_adaptation.json": "309add7b4ebe",
+    "outputs/validation_results.json": "3952c2669375",
+    "data/processed/real_exams.csv": "96c7c7d5c577"
+  },
+  "note": "按用户要求补齐 analysis_results.json 与 personal_tasks.csv 历史哈希；真实数据事实不可改。"
+}

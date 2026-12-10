@@ -1,0 +1,190 @@
+{
+  "generated_at": "2026-12-10 20:43",
+  "total_tasks": 20,
+  "conflict_count": 7,
+  "conflicts": [
+    {
+      "type": "时间重叠",
+      "task_a": "冲突测试：时间重叠A",
+      "task_b": "马克思主义基本原理（期末考试）",
+      "time_a": "01-11 12:00",
+      "time_b": "01-11 10:30",
+      "detail": "两场考试/任务时间窗相交",
+      "count": null
+    },
+    {
+      "type": "间隔过短",
+      "task_a": "冲突测试：时间重叠A",
+      "task_b": "冲突测试：间隔过短B",
+      "time_a": "01-11 12:00",
+      "time_b": "01-11 14:45",
+      "detail": "间隔不足 4.0 小时（实际 0.8h）",
+      "count": null
+    },
+    {
+      "type": "间隔过短",
+      "task_a": "冲突测试：时间重叠A",
+      "task_b": "算法分析与设计（期末考试）",
+      "time_a": "01-11 12:00",
+      "time_b": "01-11 14:30",
+      "detail": "间隔不足 4.0 小时（实际 2.5h）",
+      "count": null
+    },
+    {
+      "type": "间隔过短",
+      "task_a": "马克思主义基本原理（期末考试）",
+      "task_b": "冲突测试：间隔过短B",
+      "time_a": "01-11 10:30",
+      "time_b": "01-11 14:45",
+      "detail": "间隔不足 4.0 小时（实际 0.2h）",
+      "count": null
+    },
+    {
+      "type": "间隔过短",
+      "task_a": "马克思主义基本原理（期末考试）",
+      "task_b": "算法分析与设计（期末考试）",
+      "time_a": "01-11 10:30",
+      "time_b": "01-11 14:30",
+      "detail": "间隔不足 4.0 小时（实际 2.0h）",
+      "count": null
+    },
+    {
+      "type": "时间重叠",
+      "task_a": "冲突测试：间隔过短B",
+      "task_b": "算法分析与设计（期末考试）",
+      "time_a": "01-11 14:45",
+      "time_b": "01-11 14:30",
+      "detail": "两场考试/任务时间窗相交",
+      "count": null
+    },
+    {
+      "type": "同日多场",
+      "task_a": "2027-01-11",
+      "task_b": null,
+      "time_a": null,
+      "time_b": null,
+      "detail": "4 场考试集中于同一天",
+      "count": 4.0
+    }
+  ],
+  "peak_load": {
+    "date": "2027-01-11",
+    "load": 1.2
+  },
+  "load_threshold": 0.5,
+  "load_sensitivity": [
+    {
+      "threshold": 0.3,
+      "warning_days": 1,
+      "warning_dates": "2027-01-11",
+      "max_load": 1.2
+    },
+    {
+      "threshold": 0.5,
+      "warning_days": 1,
+      "warning_dates": "2027-01-11",
+      "max_load": 1.2
+    },
+    {
+      "threshold": 0.8,
+      "warning_days": 1,
+      "warning_dates": "2027-01-11",
+      "max_load": 1.2
+    },
+    {
+      "threshold": 1.0,
+      "warning_days": 1,
+      "warning_dates": "2027-01-11",
+      "max_load": 1.2
+    },
+    {
+      "threshold": 1.2,
+      "warning_days": 0,
+      "warning_dates": "无",
+      "max_load": 1.2
+    }
+  ],
+  "daily_load": [
+    {
+      "date": "2027-01-11",
+      "load": 1.2,
+      "over_threshold": true
+    },
+    {
+      "date": "2027-01-12",
+      "load": 0.0,
+      "over_threshold": false
+    },
+    {
+      "date": "2027-01-13",
+      "load": 0.0,
+      "over_threshold": false
+    },
+    {
+      "date": "2027-01-14",
+      "load": 0.0,
+      "over_threshold": false
+    },
+    {
+      "date": "2027-01-15",
+      "load": 0.0,
+      "over_threshold": false
+    },
+    {
+      "date": "2027-01-16",
+      "load": 0.0,
+      "over_threshold": false
+    },
+    {
+      "date": "2027-01-17",
+      "load": 0.0,
+      "over_threshold": false
+    }
+  ],
+  "type_distribution": [
+    {
+      "task_type": "考试",
+      "count": 5,
+      "total_weight": 1.2999999999999998,
+      "type_weight": 3.0
+    },
+    {
+      "task_type": "作业",
+      "count": 6,
+      "total_weight": 0.8834,
+      "type_weight": 2.0
+    },
+    {
+      "task_type": "练习",
+      "count": 5,
+      "total_weight": 0.4813,
+      "type_weight": 1.0
+    },
+    {
+      "task_type": "视频",
+      "count": 4,
+      "total_weight": 0.20070000000000002,
+      "type_weight": 0.5
+    }
+  ],
+  "reminder_levels": {
+    "低": 19,
+    "中": 1
+  },
+  "wrongbook_summary": {
+    "cause_distribution": {
+      "概念不清": 3,
+      "计算失误": 3,
+      "审题偏差": 3,
+      "时间不足": 3
+    },
+    "knowledge_distribution": {
+      "动态规划": 4,
+      "贪心算法": 4,
+      "分治": 4
+    },
+    "total": 12
+  },
+  "used_llm": false,
+  "chinese_font": "Microsoft YaHei"
+}

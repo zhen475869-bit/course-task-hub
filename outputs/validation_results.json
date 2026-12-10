@@ -1,0 +1,232 @@
+{
+  "generated_at": "2026-12-10 22:48",
+  "personal_task_count": 20,
+  "boundary_matrix": [
+    {
+      "name": "冲突-空输入",
+      "passed": true,
+      "expected": 0,
+      "actual": 0,
+      "note": "空表返回空结果"
+    },
+    {
+      "name": "冲突-单任务",
+      "passed": true,
+      "expected": 0,
+      "actual": 0,
+      "note": "单任务不能形成冲突对"
+    },
+    {
+      "name": "冲突-无考试",
+      "passed": true,
+      "expected": 0,
+      "actual": 0,
+      "note": "非考试不进入考试冲突规则"
+    },
+    {
+      "name": "冲突-时间重叠",
+      "passed": true,
+      "expected": 1,
+      "actual": 1,
+      "note": "重叠时间窗命中一次"
+    },
+    {
+      "name": "冲突-间隔等于4小时",
+      "passed": true,
+      "expected": 0,
+      "actual": 0,
+      "note": "严格小于4小时才预警"
+    },
+    {
+      "name": "冲突-间隔3.5小时",
+      "passed": true,
+      "expected": 1,
+      "actual": 1,
+      "note": "低于边界命中"
+    },
+    {
+      "name": "冲突-同日三场",
+      "passed": true,
+      "expected": 1,
+      "actual": 1,
+      "note": "仅命中同日多场汇总"
+    },
+    {
+      "name": "冲突-非法日期",
+      "passed": true,
+      "expected": true,
+      "actual": true,
+      "note": "非法日期给出可控异常"
+    },
+    {
+      "name": "冲突-缺字段",
+      "passed": true,
+      "expected": true,
+      "actual": true,
+      "note": "缺字段给出可控异常"
+    },
+    {
+      "name": "负荷-空输入",
+      "passed": true,
+      "expected": 0,
+      "actual": 0,
+      "note": "空表返回空序列"
+    },
+    {
+      "name": "负荷-非法权重",
+      "passed": true,
+      "expected": true,
+      "actual": true,
+      "note": "非法权重被拒绝"
+    },
+    {
+      "name": "提醒-体育维护窗口",
+      "passed": true,
+      "expected": true,
+      "actual": true,
+      "note": "22:00–07:00 追加提示"
+    },
+    {
+      "name": "提醒-固定时刻可复现",
+      "passed": true,
+      "expected": "低",
+      "actual": "低",
+      "note": "远期考试在固定参考时刻为低"
+    },
+    {
+      "name": "错因-空输入",
+      "passed": true,
+      "expected": 0,
+      "actual": 0,
+      "note": "空错题集安全返回"
+    },
+    {
+      "name": "错因-未知标签",
+      "passed": true,
+      "expected": "需人工复核",
+      "actual": "需人工复核",
+      "note": "未知错因不臆断"
+    }
+  ],
+  "boundary_summary": {
+    "total": 15,
+    "passed": 15,
+    "failed": 0
+  },
+  "parameter_sensitivity": {
+    "parameter_basis": [
+      {
+        "parameter": "TYPE_WEIGHT 3/2/1/0.5",
+        "basis": "按考试、作业、练习、视频的后果严重度作序数风险分层",
+        "claim_boundary": "启发式，不宣称由用户数据拟合"
+      },
+      {
+        "parameter": "MIN_GAP_HOURS=4",
+        "basis": "覆盖离场、交通、用餐与复习缓冲的保守业务窗口",
+        "claim_boundary": "通过2/4/6/8小时敏感性展示影响"
+      },
+      {
+        "parameter": "SAME_DAY_EXAM_LIMIT=2",
+        "basis": "第三场开始触发集中考试提示，规则易解释",
+        "claim_boundary": "比较1/2/3场上限"
+      },
+      {
+        "parameter": "LOAD_THRESHOLD=0.5",
+        "basis": "20条个人视图量级下偏保守展示线",
+        "claim_boundary": "0.3–1.2阈值网格，不称最优"
+      },
+      {
+        "parameter": "提醒时间系数3/2/1/0.5",
+        "basis": "24h、72h、7天四级时间窗口",
+        "claim_boundary": "类型权重整体缩放±25%检验等级变化"
+      }
+    ],
+    "gap_hours": [
+      {
+        "hours": 2.0,
+        "conflict_records": 5
+      },
+      {
+        "hours": 4.0,
+        "conflict_records": 7
+      },
+      {
+        "hours": 6.0,
+        "conflict_records": 7
+      },
+      {
+        "hours": 8.0,
+        "conflict_records": 7
+      }
+    ],
+    "same_day_limit": [
+      {
+        "same_day_limit": 1,
+        "conflict_records": 7
+      },
+      {
+        "same_day_limit": 2,
+        "conflict_records": 7
+      },
+      {
+        "same_day_limit": 3,
+        "conflict_records": 7
+      }
+    ],
+    "load_threshold": [
+      {
+        "threshold": 0.3,
+        "warning_days": 1,
+        "max_load": 1.2
+      },
+      {
+        "threshold": 0.5,
+        "warning_days": 1,
+        "max_load": 1.2
+      },
+      {
+        "threshold": 0.8,
+        "warning_days": 1,
+        "max_load": 1.2
+      },
+      {
+        "threshold": 1.0,
+        "warning_days": 1,
+        "max_load": 1.2
+      },
+      {
+        "threshold": 1.2,
+        "warning_days": 0,
+        "max_load": 1.2
+      }
+    ],
+    "reminder_weight_scale": [
+      {
+        "type_weight_scale": 0.75,
+        "levels": {
+          "低": 20
+        }
+      },
+      {
+        "type_weight_scale": 1.0,
+        "levels": {
+          "低": 19,
+          "中": 1
+        }
+      },
+      {
+        "type_weight_scale": 1.25,
+        "levels": {
+          "低": 19,
+          "中": 1
+        }
+      }
+    ]
+  },
+  "four_kernel_scope": {
+    "conflict": "边界矩阵 + 多专业批量",
+    "workload": "边界矩阵 + 多专业批量 + 阈值网格",
+    "reminder": "边界矩阵 + 多专业批量 + 权重缩放",
+    "wrongbook": "独立错题域正常路径 12 题 + 空输入/未知标签"
+  }
+}

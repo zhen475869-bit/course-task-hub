@@ -1,0 +1,270 @@
+{
+  "generated_at": "2026-12-10 20:43",
+  "seed": 20261209,
+  "robustness_seeds": [
+    20261209,
+    20261210,
+    20261211,
+    20261212,
+    20261213
+  ],
+  "n_majors": 6,
+  "college_coverage": {
+    "covered": 17,
+    "total": 17,
+    "all_covered": true,
+    "missing_colleges": []
+  },
+  "load_threshold": 0.5,
+  "real_anchor": {
+    "courses": 211,
+    "exams": 930,
+    "colleges": 17,
+    "source": "本科生院官方期末考表PDF（23页）"
+  },
+  "majors": [
+    {
+      "major_id": "M01",
+      "major_name": "法学类",
+      "colleges": [
+        "刑事司法学院",
+        "国际法学院",
+        "法学院",
+        "知识产权学院"
+      ],
+      "n_courses": 7,
+      "n_tasks": 11,
+      "target_min": 6,
+      "below_target_min": false,
+      "n_conflicts": 2,
+      "conflicts_per_10_tasks": 1.8182,
+      "peak_load": 0.6,
+      "peak_date": "2027-01-11",
+      "warning_days": 3,
+      "reminder_levels": {
+        "低": 9,
+        "高": 1,
+        "中": 1
+      },
+      "task_type_distribution": {
+        "考试": 7,
+        "作业": 4
+      }
+    },
+    {
+      "major_id": "M02",
+      "major_name": "金融财会类",
+      "colleges": [
+        "会计学院",
+        "经济贸易学院",
+        "财政税务学院",
+        "金融学院"
+      ],
+      "n_courses": 9,
+      "n_tasks": 11,
+      "target_min": 6,
+      "below_target_min": false,
+      "n_conflicts": 5,
+      "conflicts_per_10_tasks": 4.5455,
+      "peak_load": 1.2,
+      "peak_date": "2027-01-08",
+      "warning_days": 2,
+      "reminder_levels": {
+        "低": 11
+      },
+      "task_type_distribution": {
+        "考试": 9,
+        "作业": 2
+      }
+    },
+    {
+      "major_id": "M03",
+      "major_name": "经济管理类",
+      "colleges": [
+        "公共管理学院",
+        "工商管理学院",
+        "经济学院"
+      ],
+      "n_courses": 8,
+      "n_tasks": 10,
+      "target_min": 6,
+      "below_target_min": false,
+      "n_conflicts": 12,
+      "conflicts_per_10_tasks": 12.0,
+      "peak_load": 1.7999999999999998,
+      "peak_date": "2027-01-08",
+      "warning_days": 1,
+      "reminder_levels": {
+        "低": 9,
+        "中": 1
+      },
+      "task_type_distribution": {
+        "考试": 8,
+        "作业": 2
+      }
+    },
+    {
+      "major_id": "M04",
+      "major_name": "信息数理类",
+      "colleges": [
+        "信息工程学院",
+        "统计与数学学院"
+      ],
+      "n_courses": 6,
+      "n_tasks": 6,
+      "target_min": 6,
+      "below_target_min": false,
+      "n_conflicts": 5,
+      "conflicts_per_10_tasks": 8.3333,
+      "peak_load": 0.8999999999999999,
+      "peak_date": "2027-01-08",
+      "warning_days": 2,
+      "reminder_levels": {
+        "低": 6
+      },
+      "task_type_distribution": {
+        "考试": 6
+      }
+    },
+    {
+      "major_id": "M05",
+      "major_name": "外语新闻类",
+      "colleges": [
+        "外国语学院",
+        "新闻与文化传播学院"
+      ],
+      "n_courses": 9,
+      "n_tasks": 11,
+      "target_min": 6,
+      "below_target_min": false,
+      "n_conflicts": 8,
+      "conflicts_per_10_tasks": 7.2727,
+      "peak_load": 1.2,
+      "peak_date": "2027-01-13",
+      "warning_days": 2,
+      "reminder_levels": {
+        "低": 10,
+        "中": 1
+      },
+      "task_type_distribution": {
+        "考试": 9,
+        "作业": 2
+      }
+    },
+    {
+      "major_id": "M06",
+      "major_name": "思政哲学类",
+      "colleges": [
+        "哲学院",
+        "马克思主义学院"
+      ],
+      "n_courses": 3,
+      "n_tasks": 4,
+      "target_min": 6,
+      "below_target_min": true,
+      "n_conflicts": 1,
+      "conflicts_per_10_tasks": 2.5,
+      "peak_load": 0.6,
+      "peak_date": "2027-01-11",
+      "warning_days": 1,
+      "reminder_levels": {
+        "低": 4
+      },
+      "task_type_distribution": {
+        "考试": 3,
+        "作业": 1
+      }
+    }
+  ],
+  "robustness": [
+    {
+      "major_id": "M01",
+      "major_name": "法学类",
+      "seeds": 5,
+      "task_count_min": 8,
+      "task_count_max": 11,
+      "conflicts_per_10_tasks_mean": 2.1692,
+      "conflicts_per_10_tasks_min": 0.0,
+      "conflicts_per_10_tasks_max": 4.4444,
+      "peak_load_mean": 0.66,
+      "peak_load_min": 0.6,
+      "peak_load_max": 0.9
+    },
+    {
+      "major_id": "M02",
+      "major_name": "金融财会类",
+      "seeds": 5,
+      "task_count_min": 8,
+      "task_count_max": 11,
+      "conflicts_per_10_tasks_mean": 3.5591,
+      "conflicts_per_10_tasks_min": 0.0,
+      "conflicts_per_10_tasks_max": 7.5,
+      "peak_load_mean": 0.84,
+      "peak_load_min": 0.6,
+      "peak_load_max": 1.2
+    },
+    {
+      "major_id": "M03",
+      "major_name": "经济管理类",
+      "seeds": 5,
+      "task_count_min": 10,
+      "task_count_max": 15,
+      "conflicts_per_10_tasks_mean": 6.3063,
+      "conflicts_per_10_tasks_min": 3.0769,
+      "conflicts_per_10_tasks_max": 12.0,
+      "peak_load_mean": 1.26,
+      "peak_load_min": 0.9,
+      "peak_load_max": 1.8
+    },
+    {
+      "major_id": "M04",
+      "major_name": "信息数理类",
+      "seeds": 5,
+      "task_count_min": 6,
+      "task_count_max": 10,
+      "conflicts_per_10_tasks_mean": 4.0555,
+      "conflicts_per_10_tasks_min": 1.25,
+      "conflicts_per_10_tasks_max": 8.3333,
+      "peak_load_mean": 0.84,
+      "peak_load_min": 0.6,
+      "peak_load_max": 1.2
+    },
+    {
+      "major_id": "M05",
+      "major_name": "外语新闻类",
+      "seeds": 5,
+      "task_count_min": 8,
+      "task_count_max": 15,
+      "conflicts_per_10_tasks_mean": 4.6792,
+      "conflicts_per_10_tasks_min": 1.3333,
+      "conflicts_per_10_tasks_max": 7.2727,
+      "peak_load_mean": 0.96,
+      "peak_load_min": 0.6,
+      "peak_load_max": 1.2
+    },
+    {
+      "major_id": "M06",
+      "major_name": "思政哲学类",
+      "seeds": 5,
+      "task_count_min": 4,
+      "task_count_max": 4,
+      "conflicts_per_10_tasks_mean": 2.5,
+      "conflicts_per_10_tasks_min": 2.5,
+      "conflicts_per_10_tasks_max": 2.5,
+      "peak_load_mean": 0.6,
+      "peak_load_min": 0.6,
+      "peak_load_max": 0.6
+    }
+  ],
+  "summary": {
+    "task_count_min": 4,
+    "task_count_max": 11,
+    "conflict_total": 33,
+    "conflict_rate_min": 1.8182,
+    "conflict_rate_max": 12.0,
+    "peak_load_min": 0.6,
+    "peak_load_max": 1.8,
+    "majors_with_warning": 6
+  },
+  "note": "覆盖优先抽样保证每个有课单位至少入样一次；五个固定种子用于稳健性范围。多专业视图批量运行冲突、负荷和提醒三个任务域内核；错因内核因使用独立错题数据，在 validation_results.json 中单独回归，避免把选课样本错误套用于错因验证。"
+}
