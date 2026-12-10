@@ -31,7 +31,7 @@
     "college_coverage": "17/17",
     "robustness_seeds": [20261209, 20261210, 20261211, 20261212, 20261213],
     "boundary_tests": "15/15",
-    "report_han_characters": 26684,
+    "report_han_characters": 26682,
     "report_pdf_pages": 48,
     "pdf_abnormal_characters": 0,
     "pdf_blank_pages": 0,
