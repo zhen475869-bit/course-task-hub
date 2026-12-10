@@ -132,7 +132,6 @@ def set_page(page: str) -> None:
             if value == page:
                 st.session_state["nav_radio"] = label
                 break
-    st.rerun()
 
 
 def do_login(account: dict) -> None:
@@ -166,8 +165,14 @@ def module_grid(cards: list[tuple[str, str, str, str]], columns: int = 3) -> Non
             st.html(
                 f'<div class="module-card"><span class="icon">{icon}</span><h4>{title}</h4><p>{description}</p></div>',
             )
-            if st.button(f"进入{title}", key=f"module_{page}_{index}", width="stretch"):
-                set_page(page)
+            st.button(
+                f"进入{title}",
+                key=f"card_{page}_{index}",
+                type="primary",
+                width="stretch",
+                on_click=set_page,
+                args=(page,),
+            )
 
 
 def login_page() -> None:
@@ -308,15 +313,15 @@ def student_home() -> None:
     if school_tab.open:
         with school_tab:
             tasks = school_tasks()
-            a, b, c, d = st.columns(4)
+            a, b, c = st.columns(3)
             a.metric("统一任务", f"{len(tasks):,} 条")
             b.metric("官方考表开课单位", "17 个", help="冻结口径：官方期末考表 930 场考试覆盖 17 个开课单位。")
             c.metric("任务覆盖单位", f"{tasks['college'].nunique() if not tasks.empty else 0} 个", help="含规则生成的模拟任务，不等同于官方考表口径。")
-            d.metric("任务类型", f"{tasks['task_type'].nunique() if not tasks.empty else 0} 类")
             deadlines = pd.to_datetime(tasks["deadline"], errors="coerce")
             soon = int(((deadlines >= NOW) & (deadlines <= NOW + pd.Timedelta(days=7))).sum())
             today = int((deadlines.dt.date == NOW.date()).sum())
-            e, f = st.columns(2)
+            d, e, f = st.columns(3)
+            d.metric("任务类型", f"{tasks['task_type'].nunique() if not tasks.empty else 0} 类")
             e.metric("临近截止（7 天内）", f"{soon} 条", help="截止时间在当前参考时刻起 7 天内的任务。")
             f.metric("今日到期", f"{today} 条", help="截止时间为今天的任务，优先处理。")
             st.markdown("### 功能入口")
@@ -789,8 +794,7 @@ def main() -> None:
     else:
         back_col, crumb_col = st.columns([1, 5])
         with back_col:
-            if st.button("← 返回首页", key="back_home"):
-                set_page("home")
+            st.button("← 返回首页", key="back_home", on_click=set_page, args=("home",))
         with crumb_col:
             label = next((name for name, value in NAV[role].items() if value == page), "")
             st.caption(f"当前位置：首页 / {label}")
