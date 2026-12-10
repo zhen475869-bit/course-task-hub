@@ -313,6 +313,12 @@ def student_home() -> None:
             b.metric("官方考表开课单位", "17 个", help="冻结口径：官方期末考表 930 场考试覆盖 17 个开课单位。")
             c.metric("任务覆盖单位", f"{tasks['college'].nunique() if not tasks.empty else 0} 个", help="含规则生成的模拟任务，不等同于官方考表口径。")
             d.metric("任务类型", f"{tasks['task_type'].nunique() if not tasks.empty else 0} 类")
+            deadlines = pd.to_datetime(tasks["deadline"], errors="coerce")
+            soon = int(((deadlines >= NOW) & (deadlines <= NOW + pd.Timedelta(days=7))).sum())
+            today = int((deadlines.dt.date == NOW.date()).sum())
+            e, f = st.columns(2)
+            e.metric("临近截止（7 天内）", f"{soon} 条", help="截止时间在当前参考时刻起 7 天内的任务。")
+            f.metric("今日到期", f"{today} 条", help="截止时间为今天的任务，优先处理。")
             st.markdown("### 功能入口")
             module_grid([
                 ("🗓️", "任务日历", "按日期查看考试、作业和练习。", "calendar"),
@@ -396,12 +402,23 @@ def page_subjects() -> None:
     left, right = st.columns(2)
     college = left.selectbox("开课单位", ["全部"] + sorted(tasks["college"].dropna().unique().tolist()))
     task_type = right.selectbox("任务类型", ["全部"] + sorted(tasks["task_type"].dropna().unique().tolist()))
+    keyword = st.text_input("搜索课程或任务标题", placeholder="输入关键词，如 数据结构 / 作业")
     view = tasks
     if college != "全部":
         view = view[view["college"] == college]
     if task_type != "全部":
         view = view[view["task_type"] == task_type]
-    st.dataframe(display_frame(view[["course_name", "task_type", "title", "deadline", "status"]]), hide_index=True, width="stretch", alt="按开课单位和类型筛选后的任务")
+    if keyword.strip():
+        kw = keyword.strip()
+        view = view[
+            view["course_name"].astype(str).str.contains(kw, case=False, na=False)
+            | view["title"].astype(str).str.contains(kw, case=False, na=False)
+        ]
+    st.caption(f"筛选结果共 {len(view)} 条")
+    if view.empty:
+        st.info("没有匹配的任务，换个关键词或放宽筛选条件试试。")
+    else:
+        st.dataframe(display_frame(view[["course_name", "task_type", "title", "deadline", "status"]]), hide_index=True, width="stretch", alt="按开课单位和类型筛选后的任务")
 
 
 def page_todo() -> None:

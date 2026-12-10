@@ -753,7 +753,7 @@ SHA-256 相同只能证明字节一致。`real_exams.csv` 与 `baseline.json` �
 
 ![学生端首页](outputs/figures/ui_student_home.png)
 
-**图13：学生端首页——全校任务与个人课程双 Tab，顶部四项指标与六模块入口**
+**图13：学生端首页——全校任务与个人课程双 Tab，含统一任务、临近截止、今日到期等指标与六模块入口**
 
 ![我的课程](outputs/figures/ui_student_mycourses.png)
 
@@ -777,7 +777,7 @@ SHA-256 相同只能证明字节一致。`real_exams.csv` 与 `baseline.json` �
 
 ![学科清单](outputs/figures/ui_student_subjects.png)
 
-**图16：学科清单——按开课单位与任务类型组合筛选任务**
+**图16：学科清单——按开课单位与任务类型筛选，支持课程/标题关键词搜索**
 
 ##### （1）日历适合回答某一天有什么
 
