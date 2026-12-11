@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import base64
+import os
 import re
 from pathlib import Path
 
@@ -18,8 +19,13 @@ from docx import Document
 from docx.oxml.ns import qn
 from docx.table import Table
 
+LITE = os.environ.get("HTML_LITE") == "1"
 DOCX = Path(r"C:\Users\LMZ\Desktop\大二期末\大数据Python期末作业\学号待替换_姓名待替换_课程任务统一管理平台\report.docx")
-OUT = Path(r"C:\Users\LMZ\WorkBuddy\2026-12-08-21-36-13\course_task_hub\report_formatted.html")
+OUT = (
+    Path(r"C:\Users\LMZ\Desktop\report_formatted.html")
+    if LITE
+    else Path(r"C:\Users\LMZ\WorkBuddy\2026-12-08-21-36-13\course_task_hub\report_formatted.html")
+)
 
 CN = "Times New Roman, SimSun, 宋体, serif"
 CN_HEI = "Times New Roman, SimHei, 黑体, sans-serif"
@@ -110,9 +116,12 @@ in_ref = False
 
 for child in body.iterchildren():
     if child.tag == qn("w:p"):
-        imgs = images_of(child)
-        if imgs:
-            for src in imgs:
+        has_img = child.find(".//" + qn("a:blip")) is not None
+        if has_img:
+            if LITE:
+                # 精简模式：不内联图片，直接跳过图片段落，仅保留其后的图题文字
+                continue
+            for src in images_of(child):
                 html_parts.append(
                     f'<p style="margin:6pt 0;line-height:150%;text-align:center;">'
                     f'<img src="{src}" style="max-width:100%;width:15.8cm;" /></p>'
