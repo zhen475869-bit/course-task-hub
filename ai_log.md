@@ -146,7 +146,7 @@
 ## 源码与在线演示
 
 - 源码仓库（公开）：https://github.com/zhen475869-bit/course-task-hub
-- 在线演示：部署于 Streamlit Community Cloud，入口 `src/app.py`（部署后网址补充于此）
+- 在线演示：https://course-task-hub-app-bpm2y3tagxqxmlw83njwzh.streamlit.app （Streamlit Community Cloud 公网部署，打开即用）
 - 演示账号：学生端 刘梦真/202521180157，教师端 何老师/T2026001，管理员端 系统管理员/A2026001
 - 登录/注册界面、三角色导航与真实界面截图为 2026-12-10 迭代成果，由 Trae（Kimi）在 Codex 额度用尽后手动完成。
 

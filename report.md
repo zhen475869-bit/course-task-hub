@@ -535,7 +535,7 @@
 
 **源码仓库（公开）：** https://github.com/zhen475869-bit/course-task-hub 。仓库含全部源码、真实数据、分析图表与本报告，评审可直接 clone 后按 README 复现。
 
-**在线演示：** 系统部署于 Streamlit Community Cloud，入口 `src/app.py`（学生端演示账号 刘梦真/202521180157，教师端 何老师/T2026001，管理员端 系统管理员/A2026001）。部署完成后的在线网址补充于此。
+**在线演示：** 系统已部署于 Streamlit Community Cloud，公网地址 https://course-task-hub-app-bpm2y3tagxqxmlw83njwzh.streamlit.app ，打开即用、无需安装环境（学生端演示账号 刘梦真/202521180157，教师端 何老师/T2026001，管理员端 系统管理员/A2026001）。
 
 ### （一）模块职责与依赖方向
 
