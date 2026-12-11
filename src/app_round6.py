@@ -54,6 +54,17 @@ NAV = {
         "分派状态总览": "dispatch_status", "用户管理": "users",
     },
 }
+# 任务发布平台 → (显示名, 网页入口, 是否可跳转)
+PLATFORM_ENTRY = {
+    "学习通": ("超星学习通", "https://passport2.chaoxing.com/login", True),
+    "知到": ("智慧树·知到", "https://passport.zhihuishu.com/login", True),
+    "PTA": ("PTA 程序设计平台", "https://pintia.cn/auth/login", True),
+    "慕课系统": ("中国大学 MOOC", "https://www.icourse163.org/", True),
+    "雨课堂": ("雨课堂", "https://www.yuketang.cn/", True),
+    "本科生院": ("本科生院教务系统", "https://jwc.zuel.edu.cn/", True),
+    "阳光体育小程序": ("微信小程序「阳光体育」", "", False),
+    "教师录入": ("任课教师发布", "", False),
+}
 # 演示账号：姓名 + 学号/工号即可登录，密码可留空（学校场景）
 DEMO_ACCOUNTS = [
     {"name": "刘梦真", "id": "202521180157", "role": "student", "password": ""},
@@ -173,6 +184,42 @@ def module_grid(cards: list[tuple[str, str, str, str]], columns: int = 3) -> Non
                 on_click=set_page,
                 args=(page,),
             )
+
+
+def render_task_entry(row) -> None:
+    """在任务条目底部渲染唯一的平台入口按钮或文字说明。"""
+    source = str(row.get("source", "") or "").strip()
+    name, url, clickable = PLATFORM_ENTRY.get(source, ("其他来源", "", False))
+    if clickable and url:
+        task_id = str(row.get("task_id", getattr(row, "name", "")) or "")
+        st.link_button(
+            f"去 {name} 完成 →",
+            url,
+            key=f"task_entry_{task_id}_{source}",
+            width="stretch",
+        )
+    else:
+        hint = {
+            "阳光体育小程序": "入口：微信小程序「阳光体育」，请在微信中搜索并进入完成。",
+            "教师录入": "入口：以任课教师发布的通知与渠道为准，请留意课程群通知。",
+        }.get(source, f"入口：{name}，请按任课教师或平台通知进入。")
+        st.caption(hint)
+
+
+def render_task_cards(tasks: pd.DataFrame, *, limit: int | None = None) -> None:
+    """逐条展示任务，并让入口紧贴每张任务卡片的底部。"""
+    shown = tasks.head(limit) if limit is not None else tasks
+    for _, row in shown.iterrows():
+        with st.container(border=True):
+            st.markdown(f"**{row.get('title', '未命名任务')}**")
+            deadline = pd.to_datetime(row.get("deadline"), errors="coerce")
+            deadline_text = deadline.strftime("%Y-%m-%d %H:%M") if pd.notna(deadline) else "待通知"
+            st.caption(
+                f"课程：{row.get('course_name', '未注明')}　·　"
+                f"类型：{row.get('task_type', '未注明')}　·　"
+                f"截止：{deadline_text}　·　来源：{row.get('source', '未注明')}"
+            )
+            render_task_entry(row)
 
 
 def login_page() -> None:
@@ -324,6 +371,16 @@ def student_home() -> None:
             d.metric("任务类型", f"{tasks['task_type'].nunique() if not tasks.empty else 0} 类")
             e.metric("临近截止（7 天内）", f"{soon} 条", help="截止时间在当前参考时刻起 7 天内的任务。")
             f.metric("今日到期", f"{today} 条", help="截止时间为今天的任务，优先处理。")
+            upcoming = tasks.assign(
+                _deadline=pd.to_datetime(tasks["deadline"], errors="coerce")
+            )
+            upcoming = upcoming[upcoming["_deadline"] >= NOW].sort_values("_deadline").drop(columns="_deadline")
+            st.markdown("### 近期全校任务")
+            if upcoming.empty:
+                st.info("当前没有即将截止的全校任务。")
+            else:
+                st.caption(f"按截止时间展示最近 {min(7, len(upcoming))} 条任务，每条均附完成入口。")
+                render_task_cards(upcoming, limit=7)
             st.markdown("### 功能入口")
             module_grid([
                 ("🗓️", "任务日历", "按日期查看考试、作业和练习。", "calendar"),
@@ -355,18 +412,13 @@ def personal_overview() -> None:
     st.dataframe(grouped, hide_index=True, width="stretch", alt="按开课单位分组的个人课程")
     st.markdown("### 今日待办与个人预警")
     graded = reminder.run(tasks, now=NOW)
-    upcoming = graded[pd.to_datetime(graded["deadline"]) >= NOW].head(5)
+    upcoming = graded[pd.to_datetime(graded["deadline"]) >= NOW].sort_values("deadline").head(5)
     left, right = st.columns([1.35, 1])
     with left:
         if upcoming.empty:
             st.success("当前没有待处理任务。")
         else:
-            st.dataframe(
-                upcoming[["course_name", "task_type", "title", "deadline", "level"]].rename(columns={
-                    "course_name": "课程", "task_type": "类型", "title": "任务",
-                    "deadline": "截止时间", "level": "优先级",
-                }), hide_index=True, width="stretch", alt="近期个人任务及优先级",
-            )
+            render_task_cards(upcoming)
     with right:
         try:
             conflicts = conflict.run(tasks)
@@ -395,7 +447,7 @@ def page_calendar() -> None:
     if day.empty:
         st.info("所选日期暂无任务。")
     else:
-        st.dataframe(display_frame(day[["course_name", "task_type", "title", "deadline", "status"]]), hide_index=True, width="stretch", alt="所选日期的课程任务")
+        render_task_cards(day)
 
 
 def page_subjects() -> None:
@@ -423,7 +475,8 @@ def page_subjects() -> None:
     if view.empty:
         st.info("没有匹配的任务，换个关键词或放宽筛选条件试试。")
     else:
-        st.dataframe(display_frame(view[["course_name", "task_type", "title", "deadline", "status"]]), hide_index=True, width="stretch", alt="按开课单位和类型筛选后的任务")
+        st.caption(f"下方逐条展示前 {min(12, len(view))} 条，并在任务卡片底部标明入口。")
+        render_task_cards(view, limit=12)
 
 
 def page_todo() -> None:
@@ -439,7 +492,7 @@ def page_todo() -> None:
             if subset.empty:
                 st.caption("暂无任务")
             else:
-                st.dataframe(display_frame(subset[["course_name", "task_type", "title", "deadline"]]), hide_index=True, width="stretch", alt=f"{level}优先级个人任务")
+                render_task_cards(subset)
 
 
 def page_my_courses() -> None:

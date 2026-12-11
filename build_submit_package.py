@@ -31,7 +31,7 @@ PKG_DIR = DELIVERY_PARENT / PKG_NAME
 # 交付白名单：老师第四部分要求的五件套 + 支撑目录
 # demo_2min.mp4 / ai_log_shots 为「本人补交件」，存在即自动纳入，不存在则跳过并提示
 INCLUDE_FILES = [
-    "report.md", "report.pdf", "README.md", "ai_log.md",
+    "report.md", "report.docx", "report.pdf", "README.md", "ai_log.md",
     "requirements.txt", "DEPLOY.md", "push_to_github.ps1", ".gitignore",
     "demo_2min.mp4",
 ]
