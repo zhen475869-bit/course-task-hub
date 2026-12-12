@@ -29,27 +29,27 @@ REAL_COURSE_SAMPLES = [
     {
         "course_name": "公共体育（1）", "college": "体育部", "task_type": "考试",
         "title": "体育必修课线上理论考试", "source": "阳光体育小程序",
-        "start": datetime(2026, 12, 12, 0, 0), "deadline": datetime(2026, 12, 19, 23, 59),
+        "start": datetime(2026, 12, 13, 0, 0), "deadline": datetime(2026, 12, 19, 23, 59),
         "weight": 0.10,
-        "notes": "40分钟/3次机会取最高分；每日22:00-次日07:00系统维护，避开该时段答题",
+        "notes": "12月13日起，具体开放时刻待确认。40分钟/3次机会取最高分；每日22:00-次日07:00系统维护，避开该时段答题",
     },
     {
         "course_name": "马克思主义基本原理", "college": "马克思主义学院", "task_type": "作业",
         "title": "平时作业（读后感）", "source": "学习通",
         "start": datetime(2026, 12, 5, 8, 0), "deadline": datetime(2026, 12, 28, 23, 59),
-        "weight": 0.05, "notes": "学习通平台发布",
+        "weight": 0.05, "notes": "学习通平台发布，时间及作业名为演示值",
     },
     {
         "course_name": "算法设计与分析基础", "college": "信息工程学院", "task_type": "练习",
         "title": "PTA 平时编程练习", "source": "PTA",
         "start": datetime(2026, 12, 1, 8, 0), "deadline": datetime(2027, 1, 10, 23, 59),
-        "weight": 0.08, "notes": "课堂口头发布，企业微信发教程与班级验证码，PTA网站做题",
+        "weight": 0.08, "notes": "时间为演示值，课堂口头发布，企业微信发教程与班级验证码，PTA网站做题",
     },
     {
         "course_name": "习近平新时代中国特色社会主义思想概论", "college": "马克思主义学院",
         "task_type": "视频", "title": "知到视频学习与作业", "source": "知到",
         "start": datetime(2026, 12, 1, 8, 0), "deadline": datetime(2027, 1, 8, 23, 59),
-        "weight": 0.05, "notes": "知到App看视频完成作业，含线上期末考试",
+        "weight": 0.05, "notes": "时间为演示值，知到App看视频完成作业，含线上期末考试",
     },
 ]
 

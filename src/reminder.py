@@ -47,6 +47,9 @@ def grade(df: pd.DataFrame, now: datetime | None = None) -> pd.DataFrame:
     # 体育维护时段避让提示
     def special(r):
         if "体育" in str(r["course_name"]) or "体育" in str(r["title"]):
+            if r.get("source")=="阳光体育小程序" and r["title"]=="体育必修课线上理论考试":
+                latest=r["deadline"].replace(hour=22,minute=0)-timedelta(minutes=40)
+                return f"每日22:00至次日07:00维护。答题40分钟，建议截止日早于{latest:%H:%M}开始，另留登录和交卷时间。"
             if _in_maintenance(r["deadline"]):
                 return "⚠ 截止落在系统维护时段(22:00-07:00)，建议提前至白天答题"
         return ""

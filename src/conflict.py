@@ -96,7 +96,6 @@ def _append_severity(conflicts: pd.DataFrame, source: pd.DataFrame) -> pd.DataFr
             )
         severities.append(float(severity))
     result["severity"] = severities
-    result["severity_label"] = result["severity"].map(lambda value: "高" if value >= 1.4 else ("中" if value >= 1.2 else "低"))
     return result
 
 

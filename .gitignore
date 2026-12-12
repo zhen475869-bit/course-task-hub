@@ -29,3 +29,7 @@ venv/
 .vscode/
 .DS_Store
 Thumbs.db
+data/processed/*.sqlite3*
+data/processed/*.json
+data/processed/class_*.csv
+data/processed/20*_*.xlsx

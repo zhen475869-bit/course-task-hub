@@ -62,7 +62,7 @@ def plot_daily_load(daily: pd.DataFrame, out_path):
     ax.set_xticks(range(len(daily)))
     ax.set_xticklabels([str(d)[5:] for d in daily["date"]], rotation=45, ha="right", fontsize=9)
     ax.set_ylabel("负荷值（权重和）", fontsize=11)
-    ax.set_title("未来 7 日任务负荷分布（红色为超预警线）", fontsize=13)
+    ax.set_title("样本七日任务负荷分布（红色为超预警线）", fontsize=13)
     ax.axhline(workload.LOAD_THRESHOLD, color="#7f8c8d", linestyle="--", linewidth=1)
     ax.grid(axis="y", alpha=0.3)
     fig.tight_layout()
@@ -127,7 +127,7 @@ def _ensure_wrong_questions():
             rows.append({
                 "question_id": f"Q{idx:03d}",
                 "question": f"{kp}相关练习题{idx}",
-                "course_name": "算法设计与分析基础" if idx % 2 else "宏观经济学",
+                "course_name": "算法设计与分析基础",
                 "knowledge_point": kp,
                 "cause": cause,
             })

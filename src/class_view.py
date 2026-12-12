@@ -87,7 +87,14 @@ def match_class_tasks(all_tasks: pd.DataFrame, class_name: str) -> pd.DataFrame:
     task_codes = all_tasks["course_code"].fillna("").astype(str).str.strip()
     task_names = all_tasks["course_name"].fillna("").astype(str).str.strip()
     matched = task_codes.isin(codes) | (task_codes.eq("") & task_names.isin(names))
-    return all_tasks.loc[matched].copy().reset_index(drop=True)
+    result=all_tasks.copy()
+    # 两类体育课分别选课，仅此联合通知适用两者。
+    eligible=names & {"体育专项（1）","公共体育（1）"}
+    if eligible and {"title","source"}<=set(all_tasks):
+        joint=(all_tasks.title=="体育必修课线上理论考试") & (all_tasks.source=="阳光体育小程序")
+        result.loc[joint,"course_name"]=sorted(eligible)[0]
+        matched |= joint
+    return result.loc[matched].reset_index(drop=True)
 
 
 def class_match_stats(all_tasks: pd.DataFrame, class_name: str) -> dict:
@@ -137,9 +144,10 @@ def _deduplicate_tasks(tasks: pd.DataFrame) -> pd.DataFrame:
     return result.reset_index(drop=True)
 
 
-def class_tasks_view(class_name: str) -> pd.DataFrame:
+def class_tasks_view(class_name: str,include_demo=True) -> pd.DataFrame:
     """合并全校匹配任务和个人示范任务，并按两级业务键去重。"""
     matched = match_class_tasks(_read_csv(ALL_TASKS_CSV), class_name)
+    if class_name != DEFAULT_CLASS_NAME or not include_demo:return _deduplicate_tasks(matched)
     personal = _read_csv(TASKS_OUTPUT)
     if personal.empty:
         personal = _read_csv(PERSONAL_CSV)

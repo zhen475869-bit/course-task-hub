@@ -27,6 +27,7 @@ def all_daily_load(df: pd.DataFrame) -> pd.DataFrame:
 
 def daily_load(df: pd.DataFrame, start_date=None, days=LOAD_WINDOW_DAYS) -> pd.DataFrame:
     """计算每日负荷序列。默认窗口对齐任务最密集的 7 天，便于演示与观察。"""
+    if df.empty:return pd.DataFrame(columns=["date","load","over_threshold"])
     df = df.copy()
     df["deadline"] = pd.to_datetime(df["deadline"])
     df["date"] = df["deadline"].dt.date

@@ -31,3 +31,6 @@ primaryColor = "#176B87"
 linkColor = "#0F607A"
 paddingTop = "1.25rem"
 paddingBottom = "1.5rem"
+
+[browser]
+gatherUsageStats = false

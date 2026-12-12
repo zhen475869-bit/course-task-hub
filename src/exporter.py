@@ -31,6 +31,9 @@ def _write_sheets(
         view = _display_frame(frame, display_columns)
         view.to_excel(writer, sheet_name=sheet_name, index=False)
         worksheet = writer.sheets[sheet_name]
+        for row in worksheet.iter_rows():
+            for cell in row:
+                if cell.data_type=="f": cell.data_type="s"
         for cell in worksheet[1]:
             cell.font = Font(bold=True)
         for index, column in enumerate(view.columns, start=1):

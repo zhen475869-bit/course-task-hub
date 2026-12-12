@@ -10,6 +10,7 @@ HERE = Path(__file__).resolve().parent
 
 STEPS = [
     "parse_official.py",
+    "parse_course_catalog.py", "personal_demo.py",
     "generate_mock.py",
     "merge_tasks.py",
     "personal_view.py",
