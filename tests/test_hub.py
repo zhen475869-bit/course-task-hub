@@ -205,3 +205,45 @@ class TestHub(unittest.TestCase):
             BytesIO(tasks_to_excel_bytes(pd.DataFrame({"任务": ["=1+1"]})))
         )
         self.assertEqual(wb.active["A2"].data_type, "s")
+
+    def test_calendar(self):
+        import calendar_export
+
+        frame = cv.class_tasks_view(cv.DEFAULT_CLASS_NAME)
+        pe = frame[frame.source == "阳光体育小程序"]
+        raw = calendar_export.render(pe)
+        self.assertTrue(all(len(line) <= 75 for line in raw.split(b"\r\n")))
+        text = raw.decode().replace("\r\n ", "")
+        self.assertIn("DTSTART:20261219T155900Z", text)
+        self.assertIn("TRIGGER:-PT3H", text)
+        self.assertIn("21:20", text)
+
+    def test_data_quality(self):
+        import verify
+
+        verify.verify()
+        real = pd.read_csv(config.REAL_EXAMS_CSV)
+        self.assertEqual(real.iloc[0].teacher, "王永强")
+        self.assertEqual(real.groupby(["exam_date", "start_time"]).size().max(), 141)
+        self.assertEqual(real.groupby("exam_date").size().max(), 206)
+        self.assertEqual(len(cv.class_tasks_view(cv.DEFAULT_CLASS_NAME)), 48)
+
+    def test_notices(self):
+        a = {
+            "id": "demo",
+            "name": "student",
+            "role": "student",
+            "class_name": cv.DEFAULT_CLASS_NAME,
+        }
+        for _ in range(2):
+            hub.remind(a, "fake-unit-test", "提醒测试", "2026-12-19 23:59")
+        self.assertEqual(len(hub.inbox(a)), 1)
+        self.assertFalse(notify.send_email("", "主题", "正文")[0])
+        p = pd.read_csv(config.DATA_PROCESSED / "personal_tasks.csv")
+        self.assertIn(
+            "可能无法",
+            reminder.grade(p.iloc[:1], datetime(2026, 12, 19, 21, 21))
+            .iloc[0]
+            .special_tip,
+        )
+        self.assertTrue(reminder.grade(p.iloc[:0]).empty)

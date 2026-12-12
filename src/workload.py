@@ -1,8 +1,9 @@
 """内核二：负荷建模。
 
-每日负荷 = 该日到期的所有任务权重之和 × 类型系数。
-未来 7 天累计负荷超过 LOAD_THRESHOLD 标红。
+每日负荷为该日到期任务的权重之和，生成时已包含类型因素。
+七日窗口内每个单日的负荷严格超过 LOAD_THRESHOLD 才预警。
 """
+
 import pandas as pd
 
 from config import LOAD_WINDOW_DAYS, LOAD_THRESHOLD, SENSITIVITY_THRESHOLDS, TYPE_WEIGHT
@@ -22,12 +23,19 @@ def all_daily_load(df: pd.DataFrame) -> pd.DataFrame:
     if work[["deadline", "weight"]].isna().any().any():
         raise ValueError("负荷建模发现无法解析的截止时间或权重")
     work["date"] = work["deadline"].dt.date
-    return work.groupby("date", as_index=False)["weight"].sum().rename(columns={"weight": "load"})
+    return (
+        work.groupby("date", as_index=False)["weight"]
+        .sum()
+        .rename(columns={"weight": "load"})
+    )
 
 
-def daily_load(df: pd.DataFrame, start_date=None, days=LOAD_WINDOW_DAYS) -> pd.DataFrame:
-    """计算每日负荷序列。默认窗口对齐任务最密集的 7 天，便于演示与观察。"""
-    if df.empty:return pd.DataFrame(columns=["date","load","over_threshold"])
+def daily_load(
+    df: pd.DataFrame, start_date=None, days=LOAD_WINDOW_DAYS
+) -> pd.DataFrame:
+    """计算每日负荷序列。默认窗口从任务条数最多的一天起算，便于演示与观察。"""
+    if df.empty:
+        return pd.DataFrame(columns=["date", "load", "over_threshold"])
     df = df.copy()
     df["deadline"] = pd.to_datetime(df["deadline"])
     df["date"] = df["deadline"].dt.date
@@ -72,12 +80,14 @@ def sensitivity_analysis(
     rows = []
     for threshold in thresholds:
         warning = daily[daily["load"] > threshold]
-        rows.append({
-            "threshold": float(threshold),
-            "warning_days": int(len(warning)),
-            "warning_dates": "、".join(str(d) for d in warning["date"]) or "无",
-            "max_load": float(daily["load"].max()) if not daily.empty else 0.0,
-        })
+        rows.append(
+            {
+                "threshold": float(threshold),
+                "warning_days": int(len(warning)),
+                "warning_dates": "、".join(str(d) for d in warning["date"]) or "无",
+                "max_load": float(daily["load"].max()) if not daily.empty else 0.0,
+            }
+        )
     return pd.DataFrame(rows)
 
 

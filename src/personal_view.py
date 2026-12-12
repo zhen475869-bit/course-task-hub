@@ -1,7 +1,7 @@
 """构建个人任务视图：从全校考表中抽取本人实际修读的课程任务。
 
 为什么需要这一步：
-- 官方考表是全全校 930 场考试，若两两比较会产生组合爆炸（3 万+条"冲突"），
+- 官方考表是全校 930 场考试，若两两比较会产生组合爆炸（3 万+条"冲突"），
   这在现实中无意义——一个学生不可能同时修读所有课程。
 - 冲突检测、负荷建模必须基于"个人任务集"才有业务含义。
 - 个人任务集 = 用户真实课程（4 门，来自其提供的平台截图）
@@ -71,7 +71,7 @@ def build() -> pd.DataFrame:
                 "start_time": row["start_dt"], "end_time": row["end_dt"],
                 "deadline": row["start_dt"],
                 "entry_url": "", "weight": 0.3, "status": "待办",
-            }, "本人修读课程，官方考表真实数据")
+            }, "拟安排表关键词匹配，仅示范，个人课序待复核")
         # 用户截图的重点样例任务（如体育线上理论考试、马原作业、PTA练习、知到视频）
         for sample in REAL_COURSE_SAMPLES:
             if name in sample["course_name"] or sample["course_name"] in name:

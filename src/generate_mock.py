@@ -87,7 +87,7 @@ def _random_deadline(rng: np.random.Generator) -> datetime:
     """在学期窗口内按均匀分布采样，叠加正态噪声（单位：小时）。"""
     span = int((SEM_END - SEM_START).total_seconds() // 3600)
     hour_offset = int(rng.integers(0, span))
-    noise = float(rng.normal(0, 6))  # ±6 小时噪声
+    noise = float(rng.normal(0, 6))  # 标准差 6 小时
     return SEM_START + timedelta(hours=hour_offset + noise)
 
 

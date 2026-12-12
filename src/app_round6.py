@@ -18,6 +18,7 @@ import notify
 import reminder
 import hub_store as hub
 import insights
+import calendar_export
 import os
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from html import escape
@@ -327,6 +328,8 @@ def module_grid(cards: list[tuple[str, str, str, str]], columns: int = 3) -> Non
 def render_task_entry(row) -> None:
     """在任务条目底部渲染唯一的平台入口按钮或文字说明。"""
     source = str(row.get("source", "") or "").strip()
+    if source == "本科生院":
+        st.caption("拟安排 · 请按教学班复核具体考试时间")
     if source == "阳光体育小程序" and row["title"] == "体育必修课线上理论考试":
         st.caption(
             "12月13日起，开放时刻看小程序。在线考试 → 我的考试。三次机会取最高分，占课程总评的10%。"
@@ -340,6 +343,10 @@ def render_task_entry(row) -> None:
     if str(row.get("task_id", "")).startswith("D"):
         st.caption("个人示范任务，时间由程序生成。")
     name, url, clickable = PLATFORM_ENTRY.get(source, ("其他来源", "", False))
+    if source == "本科生院" and str(row.get("entry_url", "")).startswith(
+        "https://jwc.zuel.edu.cn/"
+    ):
+        url = str(row["entry_url"])
     if clickable and url:
         task_id = str(row.get("task_id", getattr(row, "name", "")) or "")
         st.link_button(
@@ -369,7 +376,7 @@ def render_task_cards(tasks: pd.DataFrame, *, limit: int | None = None) -> None:
             st.caption(
                 f"课程：{row.get('course_name', '未注明')}　·　"
                 f"类型：{row.get('task_type', '未注明')}　·　"
-                f"截止：{deadline_text}　·　来源：{row.get('source', '未注明')}"
+                f"{'开考' if row.get('source') == '本科生院' else '截止'}：{deadline_text}　·　来源：{row.get('source', '未注明')}"
             )
             render_task_entry(row)
 
@@ -648,6 +655,8 @@ def student_home() -> None:
             ("🗓️", "任务日历", "按日期查看本班考试、作业和练习。", "calendar"),
             ("📚", "班级任务筛选", "按课程、来源、紧急度与日期筛选。", "subjects"),
             ("✅", "今日待办", "按紧急程度安排处理顺序。", "todo"),
+            ("📚", "我的课程", "查看班级课程与学分。", "my_courses"),
+            ("🔔", "通知中心", "查看截止提醒和改期记录。", "notifications"),
             ("🧾", "成绩与复查", "汇总成绩状态与复查入口。", "grades"),
             ("🧠", "错题本", "归类错因并关联练习建议。", "wrongbook"),
             ("📈", "分析", "查看个人冲突和负荷预警。", "analysis"),
@@ -661,7 +670,7 @@ def personal_overview() -> None:
     if courses.empty or tasks.empty:
         st.warning("个人示范数据尚未生成，请运行 python src/personal_demo.py。")
         return
-    st.markdown("### 我的课程（示范）")
+    st.markdown("### 我的课程")
     st.caption(current_class_name())
     a, b, c = st.columns(3)
     a.metric("课程", f"{len(courses)} 门")
@@ -693,14 +702,13 @@ def personal_overview() -> None:
             load = workload.run(tasks)
             st.metric("冲突提示", f"{len(conflicts)} 条")
             st.metric(
-                "示范任务峰值",
+                "示范任务峰值" if demo() else "班级任务峰值",
                 f"{load['peak']['load']:.2f}",
                 help=f"personal_tasks_demo.csv（36 条）结果；阈值 {load['threshold']}。冻结分析 personal_tasks.csv（20 条）的峰值为 1.2。",
             )
         except (TypeError, ValueError) as exc:
             st.warning(f"个人任务暂时无法计算：{exc}")
-    if st.button("查看完整个人课程", type="primary"):
-        set_page("my_courses")
+    st.button("查看分析详情", type="primary", on_click=set_page, args=("analysis",))
 
 
 def page_calendar() -> None:
@@ -743,7 +751,7 @@ def page_subjects() -> None:
         st.info("当前任务缺少可用的截止日期，暂时无法筛选。")
         return
     graded = reminder.run(valid, now=clock())
-    standard_types = {"考试", "作业", "练习", "视频"}
+    standard_types = {"考试", "作业", "练习", "视频", "测试"}
     graded["_type_group"] = graded["task_type"].where(
         graded["task_type"].isin(standard_types), "自定义"
     )
@@ -755,7 +763,9 @@ def page_subjects() -> None:
         key="class_filter_courses",
     )
     task_types = middle.multiselect(
-        "任务类型", ["考试", "作业", "练习", "视频", "自定义"], key="class_filter_types"
+        "任务类型",
+        ["考试", "作业", "练习", "视频", "测试", "自定义"],
+        key="class_filter_types",
     )
     sources = right.multiselect(
         "来源",
@@ -801,6 +811,17 @@ def page_subjects() -> None:
             "导出当前筛选结果", data=data, file_name=filename, mime=mime, type="primary"
         )
         st.dataframe(display_frame(view), hide_index=True, width="stretch")
+        future = view.loc[view.deadline >= clock()]
+        if not future.empty:
+            st.download_button(
+                "导出未截止任务到日历",
+                calendar_export.render(future),
+                file_name="课程提醒.ics",
+                mime="text/calendar",
+            )
+            st.caption(
+                "日历为一次性快照，包含已标识的模拟任务。改期后请重新导入，提醒由日历应用决定。"
+            )
         st.markdown("### 任务参与确认")
         account = st.session_state.get("account") or {}
         confirmed = {(r["task"], r["sid"]) for r in hub.registrations()}
@@ -973,6 +994,7 @@ def page_analysis():
     daily = (
         result["daily"].set_index("date")[["load"]].rename(columns={"load": "每日负荷"})
     )
+    daily.index = pd.to_datetime(daily.index).strftime("%m月%d日")
     st.line_chart(
         daily.assign(预警线=result["threshold"]),
         height=190,
@@ -1148,6 +1170,7 @@ def publication(admin=False):
         st.info("请先配置课程。")
         return
     with st.form("create_task"):
+        subject = st.text_input("学科", value="信息技术") if admin else "任课教师"
         course = st.selectbox("课程", courses)
         teacher = st.text_input("任课教师") if admin else current_teacher_name()
         kind = st.selectbox(
@@ -1163,6 +1186,7 @@ def publication(admin=False):
                 [
                     dict(
                         class_name=group,
+                        subject=subject,
                         teacher=teacher,
                         course=course,
                         title=title,
@@ -1412,7 +1436,7 @@ def page_school_overview() -> None:
         st.bar_chart(
             freq.reindex(
                 pd.date_range(freq.index.min(), freq.index.max()), fill_value=0
-            ),
+            ).rename(index=lambda day: day.strftime("%m月%d日")),
             color="#6253A3",
             height=200,
         )
@@ -1573,7 +1597,7 @@ def page_dispatch_status() -> None:
     hero(
         "管理员端 · 分派状态总览",
         "跟踪任务流转",
-        "状态机只允许从已分派进入已发布；超过截止时间后展示为已截止。",
+        "教师确认发布后可改期或撤销，超过截止时间展示为已截止。",
     )
     rows = []
     for item in st.session_state["dispatches"]:

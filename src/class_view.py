@@ -1,4 +1,5 @@
 """班级课程注册、任务匹配与学生班级视图。"""
+
 from __future__ import annotations
 
 import hashlib
@@ -19,7 +20,12 @@ COURSE_COLUMNS = ["course_name", "college", "course_code", "credit"]
 def _read_csv(path: Path) -> pd.DataFrame:
     try:
         return pd.read_csv(path) if path.exists() else pd.DataFrame()
-    except (OSError, pd.errors.EmptyDataError, pd.errors.ParserError, UnicodeDecodeError):
+    except (
+        OSError,
+        pd.errors.EmptyDataError,
+        pd.errors.ParserError,
+        UnicodeDecodeError,
+    ):
         return pd.DataFrame()
 
 
@@ -39,7 +45,11 @@ def _load_registry_paths() -> dict[str, str]:
         return paths
     if isinstance(saved, dict):
         for class_name, relative_path in saved.items():
-            if isinstance(class_name, str) and class_name.strip() and isinstance(relative_path, str):
+            if (
+                isinstance(class_name, str)
+                and class_name.strip()
+                and isinstance(relative_path, str)
+            ):
                 paths[class_name.strip()] = relative_path
     return paths
 
@@ -61,7 +71,9 @@ def load_class_registry() -> dict[str, pd.DataFrame]:
         frame = _read_csv(path) if path is not None else pd.DataFrame()
         for column in COURSE_COLUMNS:
             if column not in frame.columns:
-                frame[column] = pd.Series(dtype="float64" if column == "credit" else "object")
+                frame[column] = pd.Series(
+                    dtype="float64" if column == "credit" else "object"
+                )
         registry[class_name] = frame[COURSE_COLUMNS].copy()
     return registry
 
@@ -87,12 +99,14 @@ def match_class_tasks(all_tasks: pd.DataFrame, class_name: str) -> pd.DataFrame:
     task_codes = all_tasks["course_code"].fillna("").astype(str).str.strip()
     task_names = all_tasks["course_name"].fillna("").astype(str).str.strip()
     matched = task_codes.isin(codes) | (task_codes.eq("") & task_names.isin(names))
-    result=all_tasks.copy()
+    result = all_tasks.copy()
     # 两类体育课分别选课，仅此联合通知适用两者。
-    eligible=names & {"体育专项（1）","公共体育（1）"}
-    if eligible and {"title","source"}<=set(all_tasks):
-        joint=(all_tasks.title=="体育必修课线上理论考试") & (all_tasks.source=="阳光体育小程序")
-        result.loc[joint,"course_name"]=sorted(eligible)[0]
+    eligible = names & {"体育专项（1）", "公共体育（1）"}
+    if eligible and {"title", "source"} <= set(all_tasks):
+        joint = (all_tasks.title == "体育必修课线上理论考试") & (
+            all_tasks.source == "阳光体育小程序"
+        )
+        result.loc[joint, "course_name"] = sorted(eligible)[0]
         matched |= joint
     return result.loc[matched].reset_index(drop=True)
 
@@ -108,13 +122,20 @@ def class_match_stats(all_tasks: pd.DataFrame, class_name: str) -> dict:
             for _, row in courses.iterrows()
             if pd.notna(row["course_code"]) and str(row["course_code"]).strip()
         }
-        hit_codes = set(matched["course_code"].fillna("").astype(str).str.strip()) - {""}
-        hit_names.update(course_by_code[code] for code in hit_codes if code in course_by_code)
+        hit_codes = set(matched["course_code"].fillna("").astype(str).str.strip()) - {
+            ""
+        }
+        hit_names.update(
+            course_by_code[code] for code in hit_codes if code in course_by_code
+        )
         hit_names.update(
             matched.loc[
                 matched["course_code"].fillna("").astype(str).str.strip().eq(""),
                 "course_name",
-            ].dropna().astype(str).str.strip()
+            ]
+            .dropna()
+            .astype(str)
+            .str.strip()
         )
     course_names = courses["course_name"].dropna().astype(str).str.strip().tolist()
     return {
@@ -144,16 +165,19 @@ def _deduplicate_tasks(tasks: pd.DataFrame) -> pd.DataFrame:
     return result.reset_index(drop=True)
 
 
-def class_tasks_view(class_name: str,include_demo=True) -> pd.DataFrame:
+def class_tasks_view(class_name: str, include_demo=True) -> pd.DataFrame:
     """合并全校匹配任务和个人示范任务，并按两级业务键去重。"""
     matched = match_class_tasks(_read_csv(ALL_TASKS_CSV), class_name)
-    if class_name != DEFAULT_CLASS_NAME or not include_demo:return _deduplicate_tasks(matched)
+    if class_name != DEFAULT_CLASS_NAME or not include_demo:
+        return _deduplicate_tasks(matched)
     personal = _read_csv(TASKS_OUTPUT)
     if personal.empty:
         personal = _read_csv(PERSONAL_CSV)
     if matched.empty and personal.empty:
         return pd.DataFrame()
-    return _deduplicate_tasks(pd.concat([matched, personal], ignore_index=True, sort=False))
+    return _deduplicate_tasks(
+        pd.concat([matched, personal], ignore_index=True, sort=False)
+    )
 
 
 def register_class(class_name: str, courses: pd.DataFrame) -> Path:
@@ -164,7 +188,16 @@ def register_class(class_name: str, courses: pd.DataFrame) -> Path:
     missing = sorted(set(COURSE_COLUMNS) - set(courses.columns))
     if missing:
         raise ValueError(f"缺少字段：{', '.join(missing)}")
+    if name in (DEFAULT_CLASS_NAME, "暂未分班"):
+        raise ValueError("请使用独立班级名，保留默认演示班级。")
     clean = courses[COURSE_COLUMNS].copy()
+    clean["credit"] = pd.to_numeric(clean["credit"], errors="coerce")
+    if (
+        clean.isna().any().any()
+        or (clean["credit"] < 0).any()
+        or clean["course_code"].duplicated().any()
+    ):
+        raise ValueError("请检查课程代码是否唯一、学分是否有效及是否有空值。")
     if clean.empty:
         raise ValueError("课程清单不能为空")
     digest = hashlib.sha256(name.encode("utf-8")).hexdigest()[:12]
@@ -173,5 +206,7 @@ def register_class(class_name: str, courses: pd.DataFrame) -> Path:
     clean.to_csv(target, index=False, encoding="utf-8-sig")
     paths = _load_registry_paths()
     paths[name] = str(target.relative_to(ROOT)).replace("\\", "/")
-    REGISTRY_PATH.write_text(json.dumps(paths, ensure_ascii=False, indent=2), encoding="utf-8")
+    REGISTRY_PATH.write_text(
+        json.dumps(paths, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
     return target

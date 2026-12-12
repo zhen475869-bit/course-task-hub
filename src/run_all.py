@@ -2,6 +2,7 @@
 
 运行：python src/run_all.py
 """
+
 import subprocess
 import sys
 from pathlib import Path
@@ -10,19 +11,22 @@ HERE = Path(__file__).resolve().parent
 
 STEPS = [
     "parse_official.py",
-    "parse_course_catalog.py", "personal_demo.py",
+    "parse_course_catalog.py",
+    "personal_demo.py",
     "generate_mock.py",
     "merge_tasks.py",
     "personal_view.py",
     "analyze.py",
     "major_samples.py",
     "validation_suite.py",
+    "figures.py",
+    "verify.py",
 ]
 
 
 def main():
     for step in STEPS:
-        print(f"\n{'='*60}\n>>> {step}\n{'='*60}")
+        print(f"\n{'=' * 60}\n>>> {step}\n{'=' * 60}")
         result = subprocess.run([sys.executable, str(HERE / step)], cwd=HERE.parent)
         if result.returncode != 0:
             print(f"[run_all] 失败于 {step}，退出码 {result.returncode}")
