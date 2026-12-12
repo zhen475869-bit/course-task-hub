@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta content="width=device-width, initial-scale=1" name="viewport">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; media-src blob: data:; img-src blob: data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>课程设计 · 本地提交助手</title>
+<style>
+*{box-sizing:border-box}body{background:#f2f5f7;color:#16324a;margin:0;font:16px/1.7 "Microsoft Yahei","PingFang SC",sans-serif}main{max-width:1110px;margin:36px auto;padding:0 3%}section{border:1px solid #dbe4ea;background:white;border-radius:16px;margin:22px 0;padding:24px}h1,h2,h3,p{margin:3px 0 12px}h1{font-size:32px}h2{font-size:22px}h3{font-size:17px}strong,small,b{color:#087269}small{font-size:14px}label{display:block;margin:7px 0}button,input,textarea{font:inherit;color:inherit;border:1px solid #c7d6df;border-radius:7px;background:white;padding:8px 12px;max-width:100%}button{cursor:pointer;font-weight:650}button:hover{border-color:#087269}.primary{background:#07695f;border-color:#07695f;color:white}button:disabled{opacity:.5;cursor:default}textarea{width:100%;font-size:14px;line-height:1.65;resize:vertical}input[type=file]{font-size:14px;max-width:100%}.item{border-top:1px solid #e3eaee;padding:16px 0 10px}.row,.cols,.actions{display:flex;gap:16px;align-items:center;flex-wrap:wrap}.cols>*{flex:1 1 300px;min-width:0}.thumb img{height:70px;max-width:145px;object-fit:contain;border:1px solid #eee;margin:3px}.tip{background:#e9f5f3;padding:12px;color:#12544c;border-radius:8px}.err{color:#90350e}.guide{display:grid;grid-template-columns:1.25fr 1fr;gap:18px;align-items:center;margin:18px 0}video{background:#091a29;width:100%;border-radius:10px}.caption{font-size:21px;line-height:1.6}.actions{margin:12px 0}summary{cursor:pointer}#review{max-width:550px}meter{width:125px}#msg,#finish{font-weight:bold}input[type=checkbox]{width:18px;height:18px;vertical-align:middle}@media(max-width:750px){.guide{display:block}.caption{font-size:16px}section{padding:15px}}
+</style></head>
+<body><main>
+<small>高校课程任务统一管理平台　/　交付工具</small><h1>整理课程设计提交包</h1>
+<p>只在本机处理，没有上传接口。请解压后使用电脑版 Chrome 或 Edge 打开。完成前不要关页或刷新。</p>
+<section><h2>01　核对身份</h2><div class="row"><label>学号　<input id="sid" placeholder="请填本人学号" inputmode="numeric" maxlength="24"></label><label>姓名　<input id="name" value="刘梦真" maxlength="20"></label></div><small>姓名和学号只写入下载文件与目录的名称。工程内已附 Markdown、PDF、Word、代码、测试、数据和全部报告图。</small></section>
+<section><h2>02　每轮选一组原始对话截图</h2>
+<p>共五轮，可来自不同工具。每组要看见自己的指令和对应的关键回复。对话太长时，按顺序选多张图片。可遮挡学号、绑定码和无关头像。请勿用运行截图、重画聊天框或虚构的回复替代。</p>
+<p class="tip">下列批注只是检索线索。按实际聊天修改标题和批注，保证图文对应。可从任意智能体选取别的有效轮次，记得覆盖定边界、试跑、纠偏和优化四类动作。</p>
+<div id="rounds"></div></section>
+<section id="record"><h2>03　录制本人自述</h2><p>已附约 97 秒真实程序操作画面。点「开始配音」后允许麦克风访问，按旁边滚动的提纲用自己的话讲。播放结束自动合成 MP4。录制期间保持本页可见。也能直接选择自己另录的 90 至 120 秒有声 MP4。</p>
+<div class="actions"><button id="start" class="primary">开始配音</button><button id="abort" disabled>放弃本次</button><button id="silent">另存演示画面（无声）</button><meter min="0" max=".22" value="0" id="level"></meter></div>
+<div class="guide"><video id="screen" playsinline controls muted preload="auto"></video><div><b id="stamp"></b><p id="cue" class="caption"></p><small id="next"></small></div></div>
+<div id="msg" role="status"></div>
+<details><summary>展开完整讲稿</summary><div id="all"></div></details>
+<label>或选自己录制的有声 MP4　<input id="upload" type="file" accept="video/mp4,.mp4"></label>
+<video controls playsinline hidden id="review"></video>
+<button id="backup" disabled>另存本次有声视频</button>
+<label><input type="checkbox" id="heard"> 我已回放检查，画面清楚且能听清我的口述，时长在 90 到 120 秒之间。</label>
+</section>
+<section><h2>04　生成课程提交文件</h2>
+<label><input type="checkbox" id="honest"> 已核对五轮截图的来源及批注，均来自自己的真实交流。</label>
+<div class="actions"><button id="build" class="primary">生成提交 ZIP</button><span id="finish"></span></div>
+<p>下载完成后解压抽检 ai_log.md 和 demo_2min.mp4。通过老师指定的微信文件收集提交生成的 ZIP，保留原始素材。截止时间为 2027 年 1 月 7 日 12:00 前。</p>
+</section>
+<script>
+'use strict'
+const $=id=>document.getElementById(id), enc=new TextEncoder()
+const rounds=__ROUNDS__, script=__SCRIPT__, files=__FILES__
+function raw(s){return Uint8Array.from(atob(s),c=>c.charCodeAt(0))}
+function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
+const hints=['熟悉的平台 / 作业测试','教师名 / 解析 / 首字','冲突 / 34558 / 个人视图','公共体育 / 体育专项 / 电脑时间','图表太简单 / 修改建议']
+rounds.forEach(([title,body],i)=>{
+ let box=document.createElement('div');box.className='item'
+ box.innerHTML='<h3>第 '+(i+1)+' 轮　<small>可搜「'+hints[i]+'」</small></h3><div class="cols"><div><label>主题　<input style="width:80%" id="title'+i+'"></label><label>截图　<input type="file" accept="image/png,image/jpeg,image/webp" multiple id="img'+i+'"></label><div class="thumb" id="thumb'+i+'"></div></div><div><label>批注<textarea id="text'+i+'" rows="4"></textarea></label></div></div>'
+ $('rounds').append(box);$('title'+i).value=title;$('text'+i).value=body
+ $('img'+i).onchange=e=>{const t=$('thumb'+i);t.innerHTML='';for(const f of Array.from(e.target.files).sort((a,b)=>a.name.localeCompare(b.name,'zh',{numeric:true}))){const img=new Image();img.src=URL.createObjectURL(f);img.title=f.name;t.append(img)}}
+})
+const vid=$('screen'),preview=$('review'), movie=new Blob([raw('__VIDEO__')],{type:'video/mp4'})
+vid.src=URL.createObjectURL(movie)
+$('silent').onclick=()=>download(movie,'演练画面_无声.mp4')
+for(const [at,t] of script){let p=document.createElement('p');p.textContent=at+' 秒　'+t;$('all').append(p)}
+function cue(){let i=script.findLastIndex(s=>s[0]<=vid.currentTime);if(i<0)i=0;$('stamp').textContent=Math.floor(vid.currentTime)+' 秒 / 97 秒';$('cue').textContent=script[i][1];$('next').textContent=i<script.length-1?'下一段　'+script[i+1][1].slice(0,24)+'…':'结束前保留一点停顿。'}
+vid.ontimeupdate=cue;cue()
+let recording=false,rec,mic,track,ac,frame,video=null,cancel=false,volume=0
+function message(t,error=false){$('msg').textContent=t;$('msg').className=error?'err':'tip'}
+function reset(){recording=false;cancelAnimationFrame(frame);if(mic)mic.getTracks().forEach(t=>t.stop());if(track)track.stop();if(ac&&ac.state!=='closed')ac.close();vid.pause();vid.controls=true;$('level').value=0;$('abort').disabled=true;$('upload').disabled=false;$('start').disabled=false}
+function choose(file){
+ if(!file)return
+ $('heard').checked=false;video=null;$('backup').disabled=true
+ if(preview.src)URL.revokeObjectURL(preview.src)
+ preview.hidden=false;preview.onloadedmetadata=()=>{
+ let seconds=preview.duration
+ if(Number.isFinite(seconds)&&(seconds<90||seconds>120)){message('视频时长 '+seconds.toFixed(1)+' 秒，请控制在 90 至 120 秒。',true);return}
+ video=file;$('backup').disabled=false;message('请在下方播放检查本人声音。'+(Number.isFinite(seconds)?'时长 '+seconds.toFixed(1)+' 秒。':'请手动核对时长。'))
+ }
+ preview.onerror=()=>message('浏览器无法播放这份视频，请使用可播放的 MP4。',true)
+ preview.src=URL.createObjectURL(file)
+}
+$('upload').onchange=e=>choose(e.target.files[0])
+$('backup').onclick=()=>video&&download(video,'demo_2min.mp4')
+$('abort').onclick=()=>{cancel=true;if(rec&&rec.state==='recording')rec.stop();else reset()}
+$('start').onclick=async()=>{
+ if(recording)return
+ recording=true;cancel=false;volume=0;$('start').disabled=true;$('upload').disabled=true;preview.pause()
+ try{
+ const mime=['video/mp4;codecs=avc1,mp4a.40.2','video/mp4;codecs=avc1,opus','video/mp4;codecs=vp9,opus','video/mp4'].find(t=>MediaRecorder.isTypeSupported(t))
+ if(!mime||!vid.captureStream||!navigator.mediaDevices)throw Error('当前浏览器不支持本地录制')
+ mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:false})
+ ac=new AudioContext();await ac.resume()
+ const analyser=ac.createAnalyser(),samples=new Float32Array(1024);analyser.fftSize=1024
+ ac.createMediaStreamSource(mic).connect(analyser)
+ const meter=()=>{analyser.getFloatTimeDomainData(samples);let rms=Math.sqrt(samples.reduce((a,v)=>a+v*v,0)/samples.length);if(rms>.004)volume++;$('level').value=rms;frame=requestAnimationFrame(meter)}
+ meter()
+ vid.pause();vid.currentTime=0;vid.playbackRate=1;vid.controls=false;vid.muted=true
+ await vid.play()
+ track=vid.captureStream().getVideoTracks()[0]
+ if(!track)throw Error('读不到视频画面')
+ rec=new MediaRecorder(new MediaStream([track,...mic.getAudioTracks()]),{mimeType:mime,videoBitsPerSecond:3000000,audioBitsPerSecond:128000})
+ const chunks=[];rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)}
+ rec.onerror=()=>{cancel=true;reset();message('录制失败，请使用浏览器外录制的 MP4。',true)}
+ rec.onstop=()=>{
+    reset()
+    if(cancel){message('已放弃本次录制。');return}
+    if(volume<30){message('未检测到足够的麦克风声音，请检查输入设备后重录。',true);return}
+    if(!chunks.length){message('没有录到数据，请重试。',true);return}
+    choose(new Blob(chunks,{type:'video/mp4'}))
+ }
+ vid.onended=()=>{if(rec.state==='recording')rec.stop()}
+ rec.start();$('abort').disabled=false;message('正在录制。请按提示讲述，结束后回放检查。')
+ }catch(e){reset();message('未能录制。'+e.message+'。请允许麦克风，或使用 Windows 录屏工具录制画面与本人口述后选入 MP4。',true)}
+}
+// UTF-8 ZIP。固定工程使用构建时生成的原始 DEFLATE 流，私人素材只在内存中打包。
+const table=Uint32Array.from({length:256},(_,n)=>{for(let i=0;i<8;i++)n=(n>>>1)^((n&1)?0xedb88320:0);return n>>>0})
+function crc(b){let n=0xffffffff;for(let i=0;i<b.length;i++)n=(n>>>8)^table[(n^b[i])&255];return(n^0xffffffff)>>>0}
+function zip(root,added){
+ let offset=0,blobs=[],catalog=[],clen=0,count=0
+ const date=new Date(),time=(date.getHours()<<11)|(date.getMinutes()<<5)|(date.getSeconds()>>1),day=((date.getFullYear()-1980)<<9)|((date.getMonth()+1)<<5)|date.getDate()
+ function add(name,data,method,size,checksum){
+ const filename=enc.encode(root+'/'+name)
+ const header=new Uint8Array(30),h=new DataView(header.buffer)
+ h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,2048,true);h.setUint16(8,method,true);h.setUint16(10,time,true);h.setUint16(12,day,true);h.setUint32(14,checksum,true);h.setUint32(18,data.byteLength,true);h.setUint32(22,size,true);h.setUint16(26,filename.length,true)
+ let c=new Uint8Array(46),d=new DataView(c.buffer);d.setUint32(0,0x02014b50,true);d.setUint16(4,20,true);c.set(header.slice(4),6);d.setUint32(42,offset,true)
+ blobs.push(header,filename,data);catalog.push(c,filename);clen+=46+filename.length;offset+=30+filename.length+data.byteLength;count++
+ }
+ for(const [path,size,check,compressed] of files)add(path,raw(compressed),8,size,check)
+ for(const [name,data] of added)add(name,data,0,data.length,crc(data))
+ const end=new DataView(new ArrayBuffer(22));end.setUint32(0,0x06054b50,true);end.setUint16(8,count,true);end.setUint16(10,count,true);end.setUint32(12,clen,true);end.setUint32(16,offset,true)
+ return new Blob([...blobs,...catalog,end.buffer],{type:'application/zip'})
+}
+$('build').onclick=async()=>{
+ $('build').disabled=true;$('finish').className='err'
+ try{
+ const sid=$('sid').value.trim(),name=$('name').value.trim()
+ if(!/^\d{5,24}$/.test(sid)||!name||/[\\/:*?"<>|]/.test(name))throw Error('请先填写正确的学号和姓名。')
+ if(recording)throw Error('请等录制结束。')
+ let md='# 人机迭代日志\n\n本项目使用 WorkBuddy、Trae 与 OpenAI Codex。各轮以原始会话截图为证，批注概括决策及修改结果。\n\n',added=[],seen=new Set()
+ for(let i=0;i<5;i++){
+    const arr=Array.from($('img'+i).files).sort((a,b)=>a.name.localeCompare(b.name,'zh',{numeric:true}))
+    const title=$('title'+i).value.trim(),text=$('text'+i).value.trim()
+    if(!arr.length||!title||!text)throw Error('请补齐第 '+(i+1)+' 轮的截图、标题和批注。')
+    md+='## 第 '+(i+1)+' 轮　'+title+'\n\n'
+    for(const [j,file] of arr.entries()){
+        const ext={'image/png':'png','image/jpeg':'jpg','image/webp':'webp'}[file.type]
+        if(!ext||!file.size||file.size>20000000)throw Error('请提供每张小于 20 MB 的 PNG、JPEG 或 WebP 截图。')
+        const bitmap=await createImageBitmap(file);bitmap.close()
+        const bytes=new Uint8Array(await file.arrayBuffer()),signature=file.size+'-'+crc(bytes)
+        if(seen.has(signature))throw Error('检测到重复截图，请检查第 '+(i+1)+' 轮。')
+        seen.add(signature)
+        const path='outputs/dialogues/round'+(i+1)+'_'+(j+1)+'.'+ext
+        added.push([path,bytes]);md+='![第 '+(i+1)+' 轮对话 '+(j+1)+']('+path+')\n\n'
+    }
+    md+=text+'\n\n'
+ }
+ if(!$('honest').checked)throw Error('请核对五轮图文和来源。')
+ if(!video||!$('heard').checked)throw Error('请先录制或选择有声视频，并确认回放。')
+ if(video.size>300000000)throw Error('视频超过 300 MB，请先压缩。')
+ const movieBytes=new Uint8Array(await video.arrayBuffer())
+ if(!new TextDecoder('latin1').decode(movieBytes).includes('soun'))throw Error('MP4 没有音频轨道。请重录本人口述。')
+ md+='## 复盘\n\n程序模拟能发现跨会话不可见和改期筛选遗漏等问题，但不能证明真实漏交率下降。对照实验只说明输入记录会怎样影响输出。\n'
+ added.push(['ai_log.md',enc.encode(md)],['demo_2min.mp4',movieBytes])
+ let stem=sid+'_'+name+'_课程任务统一管理平台'
+ download(zip(stem,added),stem+'.zip');$('finish').className='';$('finish').textContent='已生成 '+stem+'.zip，请检查浏览器下载列表。'
+ }catch(e){$('finish').textContent=e.message}finally{$('build').disabled=false}
+}
+</script></main></body></html>
