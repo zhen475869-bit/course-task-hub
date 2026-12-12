@@ -182,6 +182,23 @@ class TestHub(unittest.TestCase):
         self.assertTrue(any("测试答复" in v.value for v in s.text))
 
     def test_rollback(self):
+        from app_round6 import read_task_file
+
+        def parse(text):
+            return read_task_file(BytesIO(text.encode("utf-8-sig")), ["数据结构"])
+
+        row = "\n数据结构,作业,复习,2027-01-04 16:30"
+        cn = "课程,任务类型,任务标题,截止时间"
+        en = "course,task_type,title,deadline"
+        pd.testing.assert_frame_equal(parse(cn + row), parse(en + row))
+        for bad in [
+            cn,
+            cn + row.replace("复习", " "),
+            cn + row.replace("数据结构", "未知课程"),
+            cn + ",course" + row + ",数据结构",
+        ]:
+            with self.assertRaises(ValueError):
+                parse(bad)
         item = hub.records()[0]
         t = {k: v for k, v in item.items() if k not in ("id", "version")}
         t["title"] = "模拟"
@@ -247,3 +264,19 @@ class TestHub(unittest.TestCase):
             .special_tip,
         )
         self.assertTrue(reminder.grade(p.iloc[:0]).empty)
+
+    def test_source_filter(self):
+        app = self.login("student")
+        self.page(app, "班级任务筛选")
+        fmt = app.multiselect(key="class_filter_sources")
+        self.assertIn("课程任务示范", fmt.options)
+        fmt.select("课程任务示范").run()
+        self.assertEqual(len(app.dataframe[0].value), 14)
+        fmt = app.multiselect(key="class_filter_sources")
+        fmt.unselect("课程任务示范").run()
+        app.checkbox(key="hide_mock").set_value(True).run()
+        frame = app.dataframe[0].value
+        self.assertEqual(
+            frame["数据性质"].value_counts().to_dict(),
+            {"考表拟安排": 6, "体育部通知": 1},
+        )

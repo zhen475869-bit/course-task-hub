@@ -11,7 +11,7 @@
 <p>只在本机处理，没有上传接口。请解压后使用电脑版 Chrome 或 Edge 打开。完成前不要关页或刷新。</p>
 <section><h2>01　核对身份</h2><div class="row"><label>学号　<input id="sid" placeholder="请填本人学号" inputmode="numeric" maxlength="24"></label><label>姓名　<input id="name" value="刘梦真" maxlength="20"></label></div><small>姓名和学号只写入下载文件与目录的名称。工程内已附 Markdown、PDF、Word、代码、测试、数据和全部报告图。</small></section>
 <section><h2>02　每轮选一组原始对话截图</h2>
-<p>共五轮，可来自不同工具。每组要看见自己的指令和对应的关键回复。对话太长时，按顺序选多张图片。可遮挡学号、绑定码和无关头像。请勿用运行截图、重画聊天框或虚构的回复替代。</p>
+<p>共五轮，可来自不同工具。每组要看见自己的指令和对应的关键回复。对话太长时，按顺序选多张图片。也可以用 Win + Shift + S 截图，点对应轮次的粘贴框再按 Ctrl + V，连续粘贴可追加。可遮挡学号、绑定码和无关头像。请勿用运行截图、重画聊天框或虚构的回复替代。</p>
 <p class="tip">下列批注只是检索线索。按实际聊天修改标题和批注，保证图文对应。可从任意智能体选取别的有效轮次，记得覆盖定边界、试跑、纠偏和优化四类动作。</p>
 <div id="rounds"></div></section>
 <section id="record"><h2>03　录制本人自述</h2><p>已附约 97 秒真实程序操作画面。点「开始配音」后允许麦克风访问，按旁边滚动的提纲用自己的话讲。播放结束自动合成 MP4。录制期间保持本页可见。也能直接选择自己另录的 90 至 120 秒有声 MP4。</p>
@@ -27,7 +27,7 @@
 <section><h2>04　生成课程提交文件</h2>
 <label><input type="checkbox" id="honest"> 已核对五轮截图的来源及批注，均来自自己的真实交流。</label>
 <div class="actions"><button id="build" class="primary">生成提交 ZIP</button><span id="finish"></span></div>
-<p>下载完成后解压抽检 ai_log.md 和 demo_2min.mp4。通过老师指定的微信文件收集提交生成的 ZIP，保留原始素材。截止时间为 2027 年 1 月 7 日 12:00 前。</p>
+<p>下载完成后解压抽检 ai_log.md 和 demo_2min.mp4。通过老师指定的微信文件收集提交新生成的 ZIP，保留原始素材。截止时间为 2027 年 1 月 7 日 12:00 前。</p>
 </section>
 <script>
 'use strict'
@@ -38,15 +38,28 @@ function download(blob,name){const a=document.createElement('a');a.href=URL.crea
 const hints=['熟悉的平台 / 作业测试','教师名 / 解析 / 首字','冲突 / 34558 / 个人视图','公共体育 / 体育专项 / 电脑时间','图表太简单 / 修改建议']
 rounds.forEach(([title,body],i)=>{
  let box=document.createElement('div');box.className='item'
- box.innerHTML='<h3>第 '+(i+1)+' 轮　<small>可搜「'+hints[i]+'」</small></h3><div class="cols"><div><label>主题　<input style="width:80%" id="title'+i+'"></label><label>截图　<input type="file" accept="image/png,image/jpeg,image/webp" multiple id="img'+i+'"></label><div class="thumb" id="thumb'+i+'"></div></div><div><label>批注<textarea id="text'+i+'" rows="4"></textarea></label></div></div>'
+ box.innerHTML='<h3>第 '+(i+1)+' 轮　<small>可搜「'+hints[i]+'」</small></h3><div class="cols"><div><label>主题　<input style="width:80%" id="title'+i+'"></label><label>来源　<select id="tool'+i+'"><option value="">按截图标识</option><option>WorkBuddy</option><option>Trae</option><option>OpenAI Codex</option><option>其他工具</option></select></label><label>截图　<input type="file" accept="image/png,image/jpeg,image/webp" multiple id="img'+i+'"></label><div class="actions"><button id="paste'+i+'" style="font-size:14px">点这里，再按 Ctrl + V</button><button id="undo'+i+'" style="font-size:14px">撤回末图</button></div><div class="thumb" id="thumb'+i+'"></div></div><div><label>批注<textarea id="text'+i+'" rows="4"></textarea></label></div></div>'
  $('rounds').append(box);$('title'+i).value=title;$('text'+i).value=body
- $('img'+i).onchange=e=>{const t=$('thumb'+i);t.innerHTML='';for(const f of Array.from(e.target.files).sort((a,b)=>a.name.localeCompare(b.name,'zh',{numeric:true}))){const img=new Image();img.src=URL.createObjectURL(f);img.title=f.name;t.append(img)}}
+ const input=$('img'+i),holder=$('paste'+i)
+ const arrange=items=>{const dt=new DataTransfer();items.forEach(f=>dt.items.add(f));input.files=dt.files;input.dispatchEvent(new Event('change'))}
+ holder.onfocus=()=>holder.textContent='等待粘贴本轮截图…'
+ holder.onblur=()=>holder.textContent='点这里，再按 Ctrl + V'
+ holder.onpaste=e=>{
+    const pics=Array.from(e.clipboardData.files).filter(f=>f.type.startsWith('image/'))
+    if(!pics.length)return
+    e.preventDefault()
+    const items=Array.from(input.files)
+    for(const pic of pics)items.push(new File([pic],'粘贴'+Date.now()+'.png',{type:pic.type}))
+    arrange(items);holder.textContent='已粘贴，可继续按 Ctrl + V'
+ }
+ $('undo'+i).onclick=()=>arrange([...input.files].sort((a,b)=>a.name.localeCompare(b.name,'zh',{numeric:true})).slice(0,-1))
+ $('img'+i).onchange=e=>{const t=$('thumb'+i);t.querySelectorAll('img').forEach(img=>URL.revokeObjectURL(img.src));t.innerHTML='';for(const f of Array.from(e.target.files).sort((a,b)=>a.name.localeCompare(b.name,'zh',{numeric:true}))){const img=new Image();img.src=URL.createObjectURL(f);img.title=f.name;t.append(img)}}
 })
 const vid=$('screen'),preview=$('review'), movie=new Blob([raw('__VIDEO__')],{type:'video/mp4'})
 vid.src=URL.createObjectURL(movie)
 $('silent').onclick=()=>download(movie,'演练画面_无声.mp4')
 for(const [at,t] of script){let p=document.createElement('p');p.textContent=at+' 秒　'+t;$('all').append(p)}
-function cue(){let i=script.findLastIndex(s=>s[0]<=vid.currentTime);if(i<0)i=0;$('stamp').textContent=Math.floor(vid.currentTime)+' 秒 / 97 秒';$('cue').textContent=script[i][1];$('next').textContent=i<script.length-1?'下一段　'+script[i+1][1].slice(0,24)+'…':'结束前保留一点停顿。'}
+function cue(){let i=script.findLastIndex(s=>s[0]<=vid.currentTime);if(i<0)i=0;$('stamp').textContent=Math.floor(vid.currentTime)+' 秒 / '+Math.round(vid.duration||97)+' 秒';$('cue').textContent=script[i][1];$('next').textContent=i<script.length-1?'下一段　'+script[i+1][1].slice(0,24)+'…':'结束前保留一点停顿。'}
 vid.ontimeupdate=cue;cue()
 let recording=false,rec,mic,track,ac,frame,video=null,cancel=false,volume=0
 function message(t,error=false){$('msg').textContent=t;$('msg').className=error?'err':'tip'}
@@ -99,6 +112,14 @@ $('start').onclick=async()=>{
 // UTF-8 ZIP。固定工程使用构建时生成的原始 DEFLATE 流，私人素材只在内存中打包。
 const table=Uint32Array.from({length:256},(_,n)=>{for(let i=0;i<8;i++)n=(n>>>1)^((n&1)?0xedb88320:0);return n>>>0})
 function crc(b){let n=0xffffffff;for(let i=0;i<b.length;i++)n=(n>>>8)^table[(n^b[i])&255];return(n^0xffffffff)>>>0}
+function hasSound(bytes){
+ // 音频处理器的标记位于 hdlr 类型字段之后 12 字节，避免全文件解码。
+ for(let i=4;i+16<=bytes.length;i++){
+    if(bytes[i]===104&&bytes[i+1]===100&&bytes[i+2]===108&&bytes[i+3]===114&&
+       bytes[i+12]===115&&bytes[i+13]===111&&bytes[i+14]===117&&bytes[i+15]===110)return true
+ }
+ return false
+}
 function zip(root,added){
  let offset=0,blobs=[],catalog=[],clen=0,count=0
  const date=new Date(),time=(date.getHours()<<11)|(date.getMinutes()<<5)|(date.getSeconds()>>1),day=((date.getFullYear()-1980)<<9)|((date.getMonth()+1)<<5)|date.getDate()
@@ -126,6 +147,8 @@ $('build').onclick=async()=>{
     const title=$('title'+i).value.trim(),text=$('text'+i).value.trim()
     if(!arr.length||!title||!text)throw Error('请补齐第 '+(i+1)+' 轮的截图、标题和批注。')
     md+='## 第 '+(i+1)+' 轮　'+title+'\n\n'
+    const origin=$('tool'+i).value
+    if(origin)md+='对话来源　'+origin+'\n\n'
     for(const [j,file] of arr.entries()){
         const ext={'image/png':'png','image/jpeg':'jpg','image/webp':'webp'}[file.type]
         if(!ext||!file.size||file.size>20000000)throw Error('请提供每张小于 20 MB 的 PNG、JPEG 或 WebP 截图。')
@@ -142,7 +165,7 @@ $('build').onclick=async()=>{
  if(!video||!$('heard').checked)throw Error('请先录制或选择有声视频，并确认回放。')
  if(video.size>300000000)throw Error('视频超过 300 MB，请先压缩。')
  const movieBytes=new Uint8Array(await video.arrayBuffer())
- if(!new TextDecoder('latin1').decode(movieBytes).includes('soun'))throw Error('MP4 没有音频轨道。请重录本人口述。')
+ if(!hasSound(movieBytes))throw Error('MP4 没有音频轨道。请重录本人口述。')
  md+='## 复盘\n\n程序模拟能发现跨会话不可见和改期筛选遗漏等问题，但不能证明真实漏交率下降。对照实验只说明输入记录会怎样影响输出。\n'
  added.push(['ai_log.md',enc.encode(md)],['demo_2min.mp4',movieBytes])
  let stem=sid+'_'+name+'_课程任务统一管理平台'

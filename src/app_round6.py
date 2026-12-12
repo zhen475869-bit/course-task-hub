@@ -75,6 +75,7 @@ DISPLAY_COLUMNS = {
     "origin": "来源方式",
     "question_id": "题号",
     "severity": "严重程度",
+    "basis": "数据性质",
     "task_id": "任务编号",
     "course_name": "课程",
     "college": "开课单位",
@@ -162,6 +163,7 @@ PLATFORM_ENTRY = {
     "本科生院": ("本科生院教务系统", "https://jwc.zuel.edu.cn/", True),
     "阳光体育小程序": ("微信小程序「阳光体育」", "", False),
     "教师录入": ("任课教师发布", "", False),
+    "课程任务示范": ("课程示范样例", "", False),
 }
 # 演示账号：姓名 + 学号/工号即可登录，密码可留空（学校场景）
 DEMO_ACCOUNTS = [
@@ -183,6 +185,11 @@ def apply_theme(role: str | None = None) -> None:
     st.html(
         f"""
         <style>
+        [data-testid="stAppDeployButton"] {{display:none;}}
+        [data-testid="stFileUploaderDropzoneInstructions"] span {{font-size:0;}}
+        [data-testid="stFileUploaderDropzoneInstructions"] span::after {{content:"拖放文件到这里";font-size:14px;}}
+        [data-testid="stFileUploaderDropzone"] button {{font-size:0;}}
+        [data-testid="stFileUploaderDropzone"] button::after {{content:"选取文件";font-size:14px;}}
         :root {{--brand:{meta["color"]};--brand-soft:{meta["soft"]};}}
         .eyebrow {{font-size:.78rem;font-weight:700;color:var(--brand);letter-spacing:.12em;text-transform:uppercase;}}
         .hero {{padding:1.7rem 1.9rem;border-radius:22px;background:linear-gradient(135deg,#FFFFFF 0%,var(--brand-soft) 100%);border:1px solid #DFE6EE;box-shadow:0 10px 30px rgba(29,45,68,.08);margin-bottom:1.2rem;}}
@@ -269,10 +276,26 @@ def current_teacher_name() -> str:
     return str(account.get("name", "")).strip()
 
 
+def provenance(row):
+    """按真实来源及数据库标识区分演示时间，不凭平台名称推断真伪。"""
+    if row.get("source") == "本科生院":
+        return "考表拟安排"
+    if (
+        row.get("source") == "阳光体育小程序"
+        and row.get("title") == "体育必修课线上理论考试"
+    ):
+        return "体育部通知"
+    if str(row.get("task_id", "")).startswith(("T", "F")):
+        return "教师发布"
+    return "模拟样例"
+
+
 def add_deadline_notifications(tasks):
     if state.replay:
         return
     for row in tasks.itertuples():
+        if provenance(row._asdict()) == "模拟样例":
+            continue
         deadline = pd.to_datetime(row.deadline, errors="coerce")
         if clock() <= deadline <= clock() + pd.Timedelta(hours=24):
             hub.remind(
@@ -340,8 +363,8 @@ def render_task_entry(row) -> None:
         )
     if source == "教师录入" and pd.notna(row.get("notes")):
         st.text(str(row["notes"]))
-    if str(row.get("task_id", "")).startswith("D"):
-        st.caption("个人示范任务，时间由程序生成。")
+    if provenance(row) == "模拟样例":
+        st.caption("模拟样例 · 时间为演示值，请以原平台为准。")
     name, url, clickable = PLATFORM_ENTRY.get(source, ("其他来源", "", False))
     if source == "本科生院" and str(row.get("entry_url", "")).startswith(
         "https://jwc.zuel.edu.cn/"
@@ -756,26 +779,33 @@ def page_subjects() -> None:
         graded["task_type"].isin(standard_types), "自定义"
     )
     graded["_source_group"] = graded["source"].replace({"慕课系统": "慕课"})
+    graded["basis"] = graded.apply(provenance, axis=1)
     left, middle, right = st.columns(3)
     courses = left.multiselect(
         "课程",
         sorted(graded["course_name"].dropna().unique()),
+        placeholder="全部课程",
         key="class_filter_courses",
     )
     task_types = middle.multiselect(
         "任务类型",
         ["考试", "作业", "练习", "视频", "测试", "自定义"],
+        placeholder="所有类型",
         key="class_filter_types",
     )
     sources = right.multiselect(
         "来源",
-        ["本科生院", "学习通", "PTA", "知到", "慕课", "阳光体育小程序", "教师录入"],
+        sorted(graded["_source_group"].dropna().unique()),
+        placeholder="全部来源",
         key="class_filter_sources",
     )
     low, high = graded["deadline"].min().date(), graded["deadline"].max().date()
     urgency_col, date_col = st.columns([1, 2])
     levels = urgency_col.multiselect(
-        "紧急程度", ["高", "中", "低"], key="class_filter_levels"
+        "紧急程度",
+        ["高", "中", "低"],
+        placeholder="全部紧急程度",
+        key="class_filter_levels",
     )
     date_range = date_col.date_input(
         "截止日期区间",
@@ -784,7 +814,12 @@ def page_subjects() -> None:
         max_value=high,
         key=f"class_filter_dates_{low}_{high}",
     )
-    view = graded
+    hide_mock = st.checkbox(
+        "排除模拟样例",
+        key="hide_mock",
+        help="只显示考表拟安排、体育部通知与本系统发布的班级任务。",
+    )
+    view = graded[graded.basis != "模拟样例"] if hide_mock else graded
     if courses:
         view = view[view["course_name"].isin(courses)]
     if task_types:
@@ -796,7 +831,10 @@ def page_subjects() -> None:
     if isinstance(date_range, (tuple, list)) and len(date_range) == 2:
         view = view[view["deadline"].dt.date.between(date_range[0], date_range[1])]
     view = view.drop(columns=["_type_group", "_source_group"], errors="ignore")
-    front = ["title", "course_name", "deadline", "source", "status", "level"]
+    front = ["title", "course_name", "deadline", "basis", "source", "status", "level"]
+    view = view.copy()
+    for i, value in view.loc[view.basis == "体育部通知", "start_time"].items():
+        view.at[i, "start_time"] = str(value)[:10] + "（具体时刻待确认）"
     view = view[front + [col for col in view if col not in front]]
     st.caption(
         f"共 {len(view)} 条。拟安排考表的截止时间代表开考时间。参与确认仅表示知悉，并非校方报名或交卷。"
@@ -823,6 +861,9 @@ def page_subjects() -> None:
                 "日历为一次性快照，包含已标识的模拟任务。改期后请重新导入，提醒由日历应用决定。"
             )
         st.markdown("### 任务参与确认")
+        st.caption(
+            "只有本系统教师发布的任务会进入该教师的确认名单。其他条目仅作个人记录。"
+        )
         account = st.session_state.get("account") or {}
         confirmed = {(r["task"], r["sid"]) for r in hub.registrations()}
 
@@ -1045,6 +1086,7 @@ def teacher_home() -> None:
             ("➕", "发布任务", "预设类型与自定义类型均可。", "publish"),
             ("⬆️", "批量导入", "上传 CSV 并校验必要字段。", "import"),
             ("🧮", "成绩录入", "登记演示成绩与答复复查。", "grade_entry"),
+            ("🔔", "通知中心", "查看分派和复查通知。", "notifications"),
         ],
         columns=4,
     )
@@ -1208,29 +1250,65 @@ def page_grade_entry():
     page_grades()
 
 
+TASK_FIELDS = {
+    "课程": "course",
+    "任务类型": "task_type",
+    "任务标题": "title",
+    "截止时间": "deadline",
+    "任务说明": "description",
+}
+
+
+def read_task_file(file, courses):
+    """统一中英文表头，保留原文件行号，校验通过后才显示发布按钮。"""
+    df = pd.read_csv(file, dtype=str, keep_default_na=False, encoding="utf-8-sig")
+    df.columns = [TASK_FIELDS.get(c.strip(), c.strip()) for c in df.columns]
+    required = ["course", "task_type", "title", "deadline"]
+    if df.columns.duplicated().any() or df.empty or not set(required) <= set(df):
+        raise ValueError("缺少任务、必填列或中英文表头重复，请按模板填写。")
+    for key in required:
+        df[key] = df[key].str.strip()
+    bad = df[required].eq("").any(axis=1) | ~df.course.isin(courses)
+    if bad.any():
+        rows = "、".join(str(i + 2) for i in df.index[bad][:10])
+        raise ValueError(f"请核对第 {rows} 行的必填内容及所选班级的课程名称。")
+    return df[[key for key in TASK_FIELDS.values() if key in df]].copy()
+
+
 def page_import():
     hero(
         "教师端",
         "批量导入",
-        "必填列为 course、task_type、title、deadline，可选 description。整批校验，任一错误均不写入。",
+        "课程、任务类型、任务标题、截止时间为必填项，任务说明可留空。整批校验，任一错误均不写入。",
     )
     group, courses = target()
+    st.download_button(
+        "下载空白模板",
+        (",".join(TASK_FIELDS) + "\r\n").encode("utf-8-sig"),
+        file_name="课程任务导入模板.csv",
+        mime="text/csv",
+    )
+    st.caption(
+        "请保存为 UTF-8 编码的 CSV。截止时间示例为 2027-01-04 16:30。原英文表头仍可使用。"
+    )
+    with st.expander("核对本班课程名"):
+        st.write("、".join(courses))
     file = st.file_uploader("任务文件", type=["csv"])
     if file is None:
         return
     try:
-        df = pd.read_csv(file, dtype=str).fillna("")
-    except (ValueError, UnicodeError) as exc:
-        st.error(f"无法解析文件 {exc}")
+        df = read_task_file(file, courses)
+    except (UnicodeError, pd.errors.EmptyDataError, pd.errors.ParserError):
+        st.error("文件为空或格式错误，请按模板另存为 UTF-8 编码的 CSV。")
         return
-    if (
-        df.empty
-        or not {"course", "task_type", "title", "deadline"} <= set(df)
-        or not df.course.isin(courses).all()
-    ):
-        st.error("请检查必填字段与班级课程。")
+    except ValueError as exc:
+        st.error(str(exc))
         return
-    st.dataframe(display_frame(df.head(20)), hide_index=True)
+    st.caption(f"共 {len(df)} 条，预览前 20 条。确认后将向所选班级发布全部任务。")
+    st.dataframe(
+        df.head(20).rename(columns={v: k for k, v in TASK_FIELDS.items()}),
+        hide_index=True,
+    )
     if st.button("确认导入"):
         act(
             hub.create,
@@ -1352,13 +1430,9 @@ def admin_home() -> None:
             ("🗂️", "年份配置", "新增或编辑学年学期及课程文件。", "years"),
             ("📨", "任务分派", "按学科、课程和教师统一下发。", "dispatch"),
             ("🔎", "分派状态总览", "追踪已分派、已发布与已截止。", "dispatch_status"),
-            ("👥", "用户管理", "预留组织与角色维护入口。", "users"),
-            (
-                "🔁",
-                "任务流说明",
-                "分派 → 教师确认/编辑 → 学生可见。",
-                "dispatch_status",
-            ),
+            ("👥", "用户管理", "核对当前会话的身份与班级。", "users"),
+            ("🔔", "通知中心", "核对任务变更与站内提醒。", "notifications"),
+            ("⚙️", "通知设置", "查看邮件可用状态。", "notify_settings"),
         ]
     )
     st.markdown("### 流程状态")

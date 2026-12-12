@@ -1,93 +1,16 @@
-# GitHub 与 Streamlit Community Cloud 部署指南
+# 发布与维护说明
 
-## 当前状态
+公开体验地址为 [课序 · 高校课程任务统一管理平台](https://campus-course-task-hub.zhen475869.chatgpt.site/)。浏览器演示使用去除教师姓名等字段的班级任务和按时间汇总的考表数据。访客只写入自己的浏览器，不提交到学校或 Python 主程序。完整项目和报告在 [GitHub](https://github.com/zhen475869-bit/course-task-hub) 的 main 分支。
 
-本工程已完成 Git 仓库、本地依赖、Streamlit 入口和推送脚本准备，当前状态为：**待作者本人授权推送与上线**。尚未创建 GitHub 远程仓库，尚未推送代码，也尚未在 Streamlit Community Cloud 发布在线 Demo。
+## Python 三端
 
-Streamlit 是 Python 服务端应用；GitHub Pages 只能托管静态文件，不能直接运行本项目。正确路径是用 GitHub 仓库存放源码，再由 Streamlit Community Cloud 拉取仓库并运行 `src/app.py`。
+按 README 启动 src/app.py。浏览器窗口连接到同一个 Streamlit 实例才能通过 SQLite 协同。容器若无持久卷，重建时可能清空运行记录。不要在公开服务器收集真实学号、成绩、对话、邮箱或密码。演示账号不承担权限认证。
 
-## 方式一：命令行推送并连接 Streamlit Community Cloud（推荐）
+旧的 Streamlit Community Cloud 链接出现连续跳转。重新启用前应先确认仓库、分支、入口 src/app.py、Python 3.13、依赖与公开访问设置。验收时用未登录窗口打开并实际进入学生工作台，仅有重定向状态码不能证明运行正常。
 
-### 1. 安装并检查 GitHub CLI
+## 更新资料
 
-Windows PowerShell 执行：
-
-```powershell
-winget install --id GitHub.cli
-gh --version
-```
-
-截图位置：保留 `gh --version` 成功输出，证明 GitHub CLI 已安装。
-
-### 2. 由作者本人登录 GitHub
-
-```powershell
-gh auth login
-gh auth status
-```
-
-按提示选择 `GitHub.com`、`HTTPS` 和浏览器登录。登录属于作者账号授权，本工程不会自动代填凭据。
-
-截图位置：保留 `gh auth status` 中已登录账号；公开截图前遮住令牌、邮箱等敏感信息。
-
-### 3. 创建公开仓库并首次推送
-
-在工程根目录执行：
-
-```powershell
-gh repo create course-task-hub --public --source=. --push
-```
-
-仓库名如已占用，可先在 GitHub 修改名称，再把命令中的 `course-task-hub` 同步替换。也可以在确认脚本内容后执行：
-
-```powershell
-.\push_to_github.ps1
-```
-
-脚本会检查 `git`、`gh` 和登录状态；没有授权时会停止，不会绕过登录。若本地已有 `origin`，脚本只推送当前分支，不会再创建仓库。
-
-截图位置：保留 GitHub 仓库首页，确认 `src/app.py`、`requirements.txt`、`data/` 和 `.streamlit/config.toml` 已出现。
-
-### 4. 在 Streamlit Community Cloud 发布
-
-1. 浏览器打开 [Streamlit Community Cloud](https://share.streamlit.io/) 并使用 GitHub 登录。
-2. 点击“Create app”或“New app”。
-3. 选择刚创建的仓库、默认分支 `main`。
-4. Main file path 填写 `src/app.py`。
-5. 如页面要求 Python 版本，选择与项目兼容的 Python 3.13；无该选项时使用平台默认版本并查看构建日志。
-6. 点击“Deploy”，等待依赖安装和服务启动。
-7. 打开生成的网址，依次检查学生端、教师端和管理员端入口。
-
-截图位置：保留部署配置页、构建成功页和在线首页；不要把令牌或私有账号信息纳入截图。
-
-### 5. 上线后核对
-
-- 首页能打开，侧边栏可切换角色。
-- 学生端能读取仓库内 `data/processed/` 的已生成数据。
-- 页面没有绝对路径错误，日志没有缺少文件或依赖提示。
-- GitHub 仓库 About 区可填写 Streamlit Demo 地址。
-
-## 方式二：GitHub 网页上传后连接 Streamlit Community Cloud
-
-1. 登录 GitHub，点击“New repository”。
-2. Repository name 填 `course-task-hub`，选择 Public，不勾选自动生成 README、`.gitignore` 或 License，创建仓库。
-3. 在仓库页点击“uploading an existing file”，上传工程文件。必须包含 `src/`、`data/`、`outputs/`、`.streamlit/config.toml`、`requirements.txt` 和 `README.md`；不得上传 `.streamlit/secrets.toml`、缓存、日志或临时目录。
-4. 提交上传后，按方式一第 4 步连接 Streamlit Community Cloud，入口仍填 `src/app.py`。
-
-网页上传不适合大量文件或后续频繁更新，长期维护仍建议使用 Git 与 `gh`。
-
-## 更新在线版本
-
-本地修改并验证后执行：
-
-```powershell
-git add -A
-git commit -m "更新应用与报告"
-git push
-```
-
-Streamlit Community Cloud 通常会在仓库更新后自动重新部署。推送前必须确认没有密钥、个人账号信息或本地绝对路径进入提交。
-
-## 授权边界
-
-当前仅完成部署准备。GitHub 登录、远程仓库创建、代码推送和 Streamlit 上线均需作者本人授权后执行；在这些操作实际成功前，不得表述为“已部署”或“已上线”。
+1. 运行 python src/run_all.py 及 python -m unittest discover -s tests -v，核对基准、数据源、提醒和角色流转。
+2. 对受影响页面重新截图，检查 report.md 图文，关闭 Word 后运行 python src/build_report.py。检查 PDF 和 Word 分页。
+3. 将新的无声实录放在 delivery/screen.mp4，同步调整 narration.json 的时间点。执行 python delivery/build.py 更新交付包。提交助手从工程快照生成最终压缩包，不读取当前目录的私人文件。
+4. 只提交产品与非私人样例，重新解压下载包复现。本人录音、对话截图和正式提交 ZIP 不推送公开仓库。

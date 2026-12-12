@@ -34,3 +34,6 @@ paddingBottom = "1.5rem"
 
 [browser]
 gatherUsageStats = false
+
+[client]
+toolbarMode = "minimal"
