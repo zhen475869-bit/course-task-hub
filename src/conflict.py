@@ -10,6 +10,7 @@ from datetime import timedelta
 import pandas as pd
 
 from config import MIN_GAP_HOURS, SAME_DAY_EXAM_LIMIT
+from time_weight import conflict_severity
 
 
 def _load(df: pd.DataFrame) -> pd.DataFrame:
@@ -73,7 +74,33 @@ def detect_same_day_exams(df: pd.DataFrame) -> pd.DataFrame:
     return over[["type", "date", "count", "detail"]]
 
 
-def run(df: pd.DataFrame) -> pd.DataFrame:
+def _append_severity(conflicts: pd.DataFrame, source: pd.DataFrame) -> pd.DataFrame:
+    """只扩展展示维度，不参与任何基础冲突判定。"""
+    result = conflicts.copy()
+    loaded = _load(source)
+    severities = []
+    for _, row in result.iterrows():
+        if row.get("type") == "同日多场":
+            day = pd.to_datetime(row.get("task_a"), errors="coerce")
+            candidates = loaded[
+                (loaded["task_type"] == "考试")
+                & (loaded["deadline"].dt.date == day.date() if pd.notna(day) else False)
+            ]["deadline"].tolist()
+            severity = max((conflict_severity(value, value) for value in candidates), default=1.0)
+        else:
+            task_a = loaded.loc[loaded["title"] == row.get("task_a"), "deadline"]
+            task_b = loaded.loc[loaded["title"] == row.get("task_b"), "deadline"]
+            severity = conflict_severity(
+                task_a.iloc[0] if not task_a.empty else None,
+                task_b.iloc[0] if not task_b.empty else None,
+            )
+        severities.append(float(severity))
+    result["severity"] = severities
+    result["severity_label"] = result["severity"].map(lambda value: "高" if value >= 1.4 else ("中" if value >= 1.2 else "低"))
+    return result
+
+
+def run(df: pd.DataFrame, weighted: bool = False) -> pd.DataFrame:
     """执行全部冲突检测，汇总结果。"""
     c1 = detect_overlap_and_gap(df)
     c2 = detect_same_day_exams(df)
@@ -83,5 +110,7 @@ def run(df: pd.DataFrame) -> pd.DataFrame:
     if not c2.empty:
         frames.append(c2.rename(columns={"date": "task_a"}))
     if frames:
-        return pd.concat(frames, ignore_index=True)
-    return pd.DataFrame(columns=["type", "task_a", "task_b", "time_a", "time_b", "detail"])
+        result = pd.concat(frames, ignore_index=True)
+    else:
+        result = pd.DataFrame(columns=["type", "task_a", "task_b", "time_a", "time_b", "detail"])
+    return _append_severity(result, df) if weighted else result

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+import hashlib
 from pathlib import Path
 import re
 import sys
@@ -12,7 +13,9 @@ import streamlit as st
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import conflict
 import class_view
+import notify
 import reminder
+import signup
 import workload
 import wrongbook
 from class_view import DEFAULT_CLASS_NAME, load_class_registry
@@ -37,6 +40,7 @@ DISPLAY_COLUMNS = {
     "id": "编号", "course": "课程", "subject": "学科",
     "description": "说明", "teacher": "教师", "level": "优先级",
     "urgency": "紧急度", "special_tip": "特别提示", "type_weight": "类型权重",
+    "severity": "严重程度", "severity_label": "严重程度等级",
 }
 ROLE_META = {
     "student": {"name": "学生端", "icon": "🎓", "color": "#087E8B", "soft": "#E8F5F5"},
@@ -47,16 +51,17 @@ NAV = {
     "student": {
         "首页": "home", "任务日历": "calendar", "班级任务筛选": "subjects",
         "今日待办": "todo", "我的课程": "my_courses", "成绩与复查": "grades",
-        "错题本": "wrongbook", "分析": "analysis",
+        "错题本": "wrongbook", "分析": "analysis", "通知中心": "notifications",
     },
     "teacher": {
         "首页": "home", "我的课程任务": "teacher_tasks", "发布任务": "publish",
-        "批量导入": "import", "成绩录入": "grade_entry",
+        "批量导入": "import", "成绩录入": "grade_entry", "通知中心": "notifications",
     },
     "admin": {
         "首页": "home", "全校任务总览": "school_overview", "班级管理": "class_manage",
         "年份配置": "years", "任务分派": "dispatch",
         "分派状态总览": "dispatch_status", "用户管理": "users",
+        "通知中心": "notifications", "通知设置": "notify_settings",
     },
 }
 # 任务发布平台 → (显示名, 网页入口, 是否可跳转)
@@ -137,6 +142,9 @@ def init_state() -> None:
         }
     ])
     st.session_state.setdefault("teacher_created", [])
+    st.session_state.setdefault("notifications", notify.load_notifications())
+    st.session_state.setdefault("notif_config", notify.load_smtp_config())
+    st.session_state.setdefault("signups", signup.load_signups())
 
 
 def set_page(page: str) -> None:
@@ -171,6 +179,45 @@ def current_class_name() -> str:
 def current_teacher_name() -> str:
     account = st.session_state.get("account") or {}
     return str(account.get("name", "")).strip()
+
+
+def push_notification(atype: str, title: str, content: str, role: str, dedupe_key: str) -> dict:
+    """发送站内通知；SMTP 配置存在时才尝试真实邮件，并记录真实结果。"""
+    cfg = notify.load_smtp_config()
+    if cfg is None:
+        email_result = {"attempted": False, "success": False, "message": "未配置SMTP，邮件未发送"}
+    else:
+        recipient = str(cfg.get(f"{role}_email", "")).strip()
+        success, message = notify.send_email(recipient, title, content)
+        email_result = {"attempted": True, "success": success, "message": message}
+    return notify.add_notification(
+        atype, title, content, role=role, dedupe_key=dedupe_key,
+        extra={"email": email_result},
+    )
+
+
+def add_deadline_notifications(tasks: pd.DataFrame) -> None:
+    """为 24 小时内到期任务生成一次通知。"""
+    if tasks.empty or "deadline" not in tasks:
+        return
+    for index, row in tasks.iterrows():
+        deadline = pd.to_datetime(row.get("deadline"), errors="coerce")
+        if pd.isna(deadline) or not (NOW <= deadline <= NOW + pd.Timedelta(hours=24)):
+            continue
+        task_id = str(row.get("task_id", "") or f"row-{index}")
+        push_notification(
+            "临近截止", f"任务即将截止：{row.get('title', '未命名任务')}",
+            f"{row.get('course_name', '未注明课程')} 将于 {deadline.strftime('%Y-%m-%d %H:%M')} 截止。",
+            "student", f"deadline:{task_id}:{deadline.isoformat()}",
+        )
+
+
+def task_identity(row, index) -> str:
+    raw_id = str(row.get("task_id", "") or "").strip()
+    if raw_id:
+        return raw_id
+    raw = "|".join(str(row.get(field, "")) for field in ("course_name", "title", "deadline"))
+    return "task-" + hashlib.sha256(f"{index}|{raw}".encode("utf-8")).hexdigest()[:16]
 
 
 def find_account(name: str, sid: str, role: str, password: str) -> dict | None:
@@ -309,6 +356,11 @@ def render_sidebar(role: str) -> str:
     st.sidebar.caption(meta["name"])
     if account:
         st.sidebar.success(f"欢迎，{account.get('name', '')}（{account.get('id', '')}）")
+    unread = notify.unread_count(None if role == "admin" else role)
+    st.sidebar.button(
+        f"🔔 通知中心 ({unread})", key="sidebar_notifications", width="stretch",
+        on_click=set_page, args=("notifications",),
+    )
     configs = st.session_state["year_configs"]
     labels = [item["label"] for item in configs]
     current = st.session_state.get("year", DEFAULT_YEAR)
@@ -388,6 +440,7 @@ def student_home() -> None:
     all_tasks = read_csv(ALL_TASKS_CSV)
     stats = class_view.class_match_stats(all_tasks, class_name)
     tasks = class_view.class_tasks_view(class_name)
+    add_deadline_notifications(tasks)
     st.markdown(f"### 我的班级任务 · {class_name}")
     a, b, c, d = st.columns(4)
     a.metric("班级课程", f"{stats['total_courses']} 门")
@@ -528,6 +581,29 @@ def page_subjects() -> None:
         data, filename, mime = build_excel_download(view, "我的班级任务_筛选结果.xlsx", DISPLAY_COLUMNS)
         st.download_button("导出当前筛选结果", data=data, file_name=filename, mime=mime, type="primary")
         st.dataframe(display_frame(view), hide_index=True, width="stretch")
+        st.markdown("### 任务参与确认")
+        account = st.session_state.get("account") or {}
+        confirmed = {
+            (str(item.get("task_id")), str(item.get("student_id")))
+            for item in signup.all_signups() if item.get("status") == "已确认"
+        }
+        for index, row in view.iterrows():
+            task_id = task_identity(row, index)
+            is_confirmed = (task_id, str(account.get("id", ""))) in confirmed
+            with st.container(border=True):
+                st.markdown(f"**{row.get('title', '未命名任务')}**")
+                st.caption(f"课程：{row.get('course_name', '未注明')}　·　{'✅ 已确认参与' if is_confirmed else '尚未确认参与'}")
+                if st.button(
+                    "取消确认" if is_confirmed else "确认参与",
+                    key=f"signup_{hashlib.sha256(task_id.encode('utf-8')).hexdigest()[:16]}",
+                    type="secondary" if is_confirmed else "primary",
+                ):
+                    result = signup.toggle_signup(
+                        task_id, row.get("title", "未命名任务"), row.get("course_name", "未注明"),
+                        account.get("name", ""), account.get("id", ""),
+                    )
+                    st.success("已确认参与。" if result["status"] == "已确认" else "已取消确认。")
+                    st.rerun()
 
 
 def page_todo() -> None:
@@ -537,6 +613,7 @@ def page_todo() -> None:
         st.info("当前没有个人任务。")
         return
     graded = reminder.run(tasks, now=NOW)
+    add_deadline_notifications(graded)
     for level, symbol in (("高", "🔴"), ("中", "🟠"), ("低", "🟢")):
         subset = graded[graded["level"] == level]
         with st.expander(f"{symbol} {level}优先级 · {len(subset)} 条", expanded=level == "高"):
@@ -579,7 +656,7 @@ def page_analysis() -> None:
         st.info("暂无个人任务。")
         return
     try:
-        conflicts = conflict.run(tasks)
+        conflicts = conflict.run(tasks, weighted=True)
         result = workload.run(tasks)
     except (TypeError, ValueError) as exc:
         st.error(f"计算失败：{exc}")
@@ -589,10 +666,19 @@ def page_analysis() -> None:
     b.metric("示范任务峰值", f"{result['peak']['load']:.2f}", help="本页使用 personal_tasks_demo.csv（36 条）；冻结分析 personal_tasks.csv（20 条）峰值为 1.2。")
     c.metric("预警阈值", result["threshold"])
     st.markdown("### 冲突列表")
+    st.caption("严重程度按时段加权计算（早八/午间/晚间/夜间维护窗/考试周），为启发式规则，仅用于排序提醒，不改变冲突判定。")
     if conflicts.empty:
         st.success("未发现冲突。")
     else:
-        st.dataframe(display_frame(conflicts.astype(str)), hide_index=True, width="stretch")
+        for index, row in conflicts.iterrows():
+            pair = f"{row.get('task_a', '')}|{row.get('task_b', '')}|{row.get('type', '')}"
+            push_notification(
+                "冲突预警", f"发现{row.get('type', '任务冲突')}",
+                f"{row.get('task_a', '')} 与 {row.get('task_b', '')}；严重程度：{row.get('severity_label', '低')}（{row.get('severity', 1.0):.1f}）。",
+                "student", "conflict:" + hashlib.sha256(pair.encode("utf-8")).hexdigest()[:20],
+            )
+        ordered = conflicts.sort_values("severity", ascending=False)
+        st.dataframe(display_frame(ordered.astype(str)), hide_index=True, width="stretch")
     st.markdown("### 七日负荷")
     daily = result["daily"].rename(columns={"date": "日期", "load": "负荷", "over_threshold": "超过阈值"})
     st.dataframe(daily, hide_index=True, width="stretch")
@@ -679,8 +765,26 @@ def page_teacher_tasks() -> None:
                 st.error("截止时间格式无效，请使用 YYYY-MM-DD HH:MM。")
             else:
                 item.update({"title": title.strip(), "description": description.strip(), "deadline": deadline.strip(), "status": "已发布"})
+                push_notification(
+                    "任务发布", f"新任务：{item['title']}",
+                    f"{item['course']} 已发布任务，截止时间 {item['deadline']}。",
+                    "student", f"published:dispatch:{item['id']}",
+                )
                 st.success("任务已发布，学生端现已可见。")
                 st.rerun()
+    st.markdown("### 报名确认名单")
+    confirmed = [item for item in signup.all_signups() if item.get("status") == "已确认"]
+    own_courses = set(view["课程"].dropna().astype(str)) if not view.empty else set(teacher_courses())
+    confirmed = [item for item in confirmed if item.get("course") in own_courses]
+    if not confirmed:
+        st.info("本人课程暂未收到学生参与确认。")
+    else:
+        frame = pd.DataFrame(confirmed)[["course", "task_title", "student_name", "student_id", "time"]]
+        st.dataframe(frame.rename(columns={
+            "course": "课程", "task_title": "任务", "student_name": "学生",
+            "student_id": "学号", "time": "确认时间",
+        }), hide_index=True, width="stretch")
+    st.caption("演示账号仅含一名学生，实际部署随账号库扩充；名单人数只取自真实确认记录。")
 
 
 def publish_form() -> None:
@@ -703,11 +807,18 @@ def publish_form() -> None:
     except (TypeError, ValueError):
         st.error("截止时间格式无效，请使用 YYYY-MM-DD HH:MM。")
         return
-    st.session_state["teacher_created"].append({
+    new_task = {
         "course": course, "task_type": task_type, "title": title.strip(),
         "deadline": parsed.strftime("%Y-%m-%d %H:%M"), "description": description.strip(), "status": "已发布",
         "teacher": current_teacher_name(),
-    })
+    }
+    st.session_state["teacher_created"].append(new_task)
+    task_key = hashlib.sha256(f"{course}|{title.strip()}|{new_task['deadline']}".encode("utf-8")).hexdigest()[:20]
+    push_notification(
+        "任务发布", f"新任务：{title.strip()}",
+        f"{course} 已发布任务，截止时间 {new_task['deadline']}。",
+        "student", f"published:teacher:{task_key}",
+    )
     st.success("任务已加入统一清单。")
 
 
@@ -740,12 +851,19 @@ def page_import() -> None:
     st.dataframe(display_frame(frame.head(20)), hide_index=True, width="stretch")
     if st.button("确认导入", type="primary"):
         for _, row in frame.iterrows():
-            st.session_state["teacher_created"].append({
+            new_task = {
                 "course": str(row["course"]), "task_type": str(row["task_type"]),
                 "title": str(row["title"]), "deadline": pd.Timestamp(row["deadline"]).strftime("%Y-%m-%d %H:%M"),
                 "description": str(row.get("description", "")), "status": "已发布",
                 "teacher": current_teacher_name(),
-            })
+            }
+            st.session_state["teacher_created"].append(new_task)
+            task_key = hashlib.sha256(f"{new_task['course']}|{new_task['title']}|{new_task['deadline']}".encode("utf-8")).hexdigest()[:20]
+            push_notification(
+                "任务发布", f"新任务：{new_task['title']}",
+                f"{new_task['course']} 已发布任务，截止时间 {new_task['deadline']}。",
+                "student", f"published:import:{task_key}",
+            )
         st.success(f"已导入 {len(frame)} 条任务。")
 
 
@@ -753,6 +871,80 @@ def page_grade_entry() -> None:
     hero("教师端 · 成绩录入", "按课程组织录入流程", "本轮保留流程入口，不创建真实学生成绩。")
     course = st.selectbox("选择课程", teacher_courses())
     st.info(f"已选择“{course}”。正式成绩字段和权限控制将在接入教务系统后启用。")
+
+
+def page_notifications() -> None:
+    role = st.session_state["role"]
+    hero("消息中心", "通知中心", "通知按角色隔离；管理员可查看全部通知，学生与教师只查看本角色消息。")
+    all_items = list(st.session_state.get("notifications", []))
+    visible = all_items if role == "admin" else [item for item in all_items if item.get("role") == role]
+    visible.sort(key=lambda item: item.get("time", ""), reverse=True)
+    if st.button("全部标为已读", disabled=not any(not item.get("read", False) for item in visible)):
+        visible_ids = {item.get("id") for item in visible}
+        for item in all_items:
+            if item.get("id") in visible_ids:
+                item["read"] = True
+        notify.save_notifications(all_items)
+        st.rerun()
+    if not visible:
+        st.info("当前没有通知。")
+    for item in visible:
+        icon = notify.NOTIFICATION_TYPES.get(item.get("type"), "🔔")
+        with st.container(border=True):
+            status = "未读" if not item.get("read", False) else "已读"
+            st.markdown(f"{icon} **{item.get('title', '未命名通知')}**　`{status}`")
+            st.write(item.get("content", ""))
+            st.caption(f"{item.get('type', '通知')} · {item.get('time', '')}")
+            email = item.get("extra", {}).get("email", {})
+            if email:
+                st.caption(f"邮件：{email.get('message', '无发送记录')}")
+    if role in {"student", "teacher"}:
+        if notify.load_smtp_config() is None:
+            st.warning("未配置邮件推送，当前仅站内通知")
+        else:
+            st.success("邮件推送已开启；每次发送结果以对应通知中的真实记录为准。")
+
+
+def page_notify_settings() -> None:
+    hero("管理员端 · 通知设置", "SMTP 邮件推送", "SMTP 配置仅保存到本地 JSON，不上传、不进入 Git；云端无配置时自动保持仅站内通知。")
+    current = notify.load_smtp_config() or {}
+    if current:
+        st.success("SMTP 已配置（授权码不回显）。")
+    else:
+        st.warning("SMTP 未配置，当前所有角色仅使用站内通知。")
+    with st.form("smtp_settings"):
+        server = st.text_input("SMTP 服务器", value=str(current.get("smtp_server", "")))
+        port = st.number_input("SMTP 端口", min_value=1, max_value=65535, value=int(current.get("smtp_port", 587)))
+        username = st.text_input("账号", value=str(current.get("username", "")))
+        password = st.text_input("授权码", type="password", help="留空表示沿用已保存授权码。")
+        use_tls = st.checkbox("使用 TLS", value=bool(current.get("use_tls", True)))
+        from_addr = st.text_input("发件人", value=str(current.get("from_addr", "")))
+        student_email = st.text_input("学生通知接收邮箱（演示）", value=str(current.get("student_email", "")))
+        teacher_email = st.text_input("教师通知接收邮箱（演示）", value=str(current.get("teacher_email", "")))
+        saved = st.form_submit_button("保存配置", type="primary")
+    if saved:
+        if not server.strip() or not from_addr.strip():
+            st.error("SMTP 服务器和发件人不能为空。")
+        elif not password and not current.get("password"):
+            st.error("首次配置必须填写授权码。")
+        else:
+            cfg = {
+                "smtp_server": server.strip(), "smtp_port": int(port), "username": username.strip(),
+                "password": password or current.get("password", ""), "use_tls": use_tls,
+                "from_addr": from_addr.strip(), "student_email": student_email.strip(),
+                "teacher_email": teacher_email.strip(),
+            }
+            notify.save_smtp_config(cfg)
+            st.session_state["notif_config"] = cfg
+            st.success("SMTP 配置已保存到本地，授权码未在界面回显。")
+            st.rerun()
+    test_to = st.text_input("测试邮件收件人", key="smtp_test_to")
+    if st.button("发送测试邮件", disabled=not test_to.strip()):
+        success, message = notify.send_test_email(test_to)
+        if success:
+            st.success(message)
+        else:
+            st.error(f"测试邮件未发送：{message}")
 
 
 def admin_home() -> None:
@@ -936,6 +1128,11 @@ def page_dispatch() -> None:
             "title": title.strip(), "deadline": parsed.strftime("%Y-%m-%d %H:%M"),
             "description": description.strip(), "teacher": teacher.strip(), "status": "已分派",
         })
+        push_notification(
+            "分派待确认", f"待确认分派：{title.strip()}",
+            f"{course} 有一项新分派，截止时间 {parsed.strftime('%Y-%m-%d %H:%M')}。",
+            "teacher", f"dispatch:{next_id}",
+        )
         st.success(f"{next_id} 已分派给 {teacher.strip()}。")
 
 
@@ -975,6 +1172,7 @@ PAGE_FUNCS = {
     "import": page_import, "grade_entry": page_grade_entry,
     "school_overview": page_school_overview, "class_manage": page_class_manage, "years": page_years,
     "dispatch": page_dispatch, "dispatch_status": page_dispatch_status, "users": page_users,
+    "notifications": page_notifications, "notify_settings": page_notify_settings,
 }
 
 
