@@ -11,10 +11,13 @@ import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import conflict
+import class_view
 import reminder
 import workload
 import wrongbook
-from config import ALL_TASKS_CSV, DATA_PROCESSED, ROOT, TYPE_WEIGHT, WRONG_QUESTIONS_CSV
+from class_view import DEFAULT_CLASS_NAME, load_class_registry
+from config import ALL_TASKS_CSV, DATA_PROCESSED, REAL_EXAMS_CSV, ROOT, TYPE_WEIGHT, WRONG_QUESTIONS_CSV
+from exporter import build_excel_download
 from personal_demo import COURSES_OUTPUT, TASKS_OUTPUT
 from personal_view import PERSONAL_CSV
 from parse_course_catalog import OUTPUT_CSV
@@ -33,6 +36,7 @@ DISPLAY_COLUMNS = {
     "time_b": "时间乙", "detail": "说明", "count": "数量",
     "id": "编号", "course": "课程", "subject": "学科",
     "description": "说明", "teacher": "教师", "level": "优先级",
+    "urgency": "紧急度", "special_tip": "特别提示", "type_weight": "类型权重",
 }
 ROLE_META = {
     "student": {"name": "学生端", "icon": "🎓", "color": "#087E8B", "soft": "#E8F5F5"},
@@ -41,7 +45,7 @@ ROLE_META = {
 }
 NAV = {
     "student": {
-        "首页": "home", "任务日历": "calendar", "学科清单": "subjects",
+        "首页": "home", "任务日历": "calendar", "班级任务筛选": "subjects",
         "今日待办": "todo", "我的课程": "my_courses", "成绩与复查": "grades",
         "错题本": "wrongbook", "分析": "analysis",
     },
@@ -50,7 +54,8 @@ NAV = {
         "批量导入": "import", "成绩录入": "grade_entry",
     },
     "admin": {
-        "首页": "home", "年份配置": "years", "任务分派": "dispatch",
+        "首页": "home", "全校任务总览": "school_overview", "班级管理": "class_manage",
+        "年份配置": "years", "任务分派": "dispatch",
         "分派状态总览": "dispatch_status", "用户管理": "users",
     },
 }
@@ -67,7 +72,7 @@ PLATFORM_ENTRY = {
 }
 # 演示账号：姓名 + 学号/工号即可登录，密码可留空（学校场景）
 DEMO_ACCOUNTS = [
-    {"name": "刘梦真", "id": "202521180157", "role": "student", "password": ""},
+    {"name": "刘梦真", "id": "202521180157", "role": "student", "password": "", "class_name": DEFAULT_CLASS_NAME},
     {"name": "何老师", "id": "T2026001", "role": "teacher", "password": ""},
     {"name": "系统管理员", "id": "A2026001", "role": "admin", "password": ""},
 ]
@@ -152,6 +157,20 @@ def do_login(account: dict) -> None:
     st.session_state["page"] = "home"
     st.session_state["nav_radio"] = "首页"
     st.rerun()
+
+
+def current_class_name() -> str:
+    """班级跟随当前账号，不在全局 session 中重复维护。"""
+    account = st.session_state.get("account") or {}
+    class_name = str(account.get("class_name", "")).strip()
+    if class_name:
+        return class_name
+    return DEFAULT_CLASS_NAME if account.get("role") == "student" else "暂未分班"
+
+
+def current_teacher_name() -> str:
+    account = st.session_state.get("account") or {}
+    return str(account.get("name", "")).strip()
 
 
 def find_account(name: str, sid: str, role: str, password: str) -> dict | None:
@@ -255,6 +274,14 @@ def login_page() -> None:
                 rname = st.text_input("姓名", key="reg_name", placeholder="请输入姓名")
                 rid = st.text_input("学号 / 工号", key="reg_id", placeholder="请输入学号或工号")
                 rrole_label = st.selectbox("身份", ["学生端", "教师端", "管理员端"], key="reg_role")
+                class_options = list(load_class_registry()) + ["暂未分班"]
+                rclass_name = st.selectbox(
+                    "班级",
+                    class_options,
+                    key="reg_class",
+                    disabled=rrole_label != "学生端",
+                    help="学生任务按班级课程隔离；教师和管理员无需选择班级。",
+                )
                 rpassword = st.text_input("密码（可选，留空即可）", type="password", key="reg_pwd")
                 reg_submitted = st.form_submit_button("注册", type="primary", width="stretch")
             if reg_submitted:
@@ -266,9 +293,12 @@ def login_page() -> None:
                     if exists:
                         st.warning("该学号已注册，请直接登录。")
                     else:
-                        st.session_state["registered_accounts"].append({
+                        account = {
                             "name": rname.strip(), "id": rid.strip(), "role": role_key, "password": rpassword,
-                        })
+                        }
+                        if role_key == "student":
+                            account["class_name"] = rclass_name
+                        st.session_state["registered_accounts"].append(account)
                         st.success("注册成功！请切到「登录」，用刚才的姓名和学号登录。")
 
 
@@ -351,48 +381,49 @@ def personal_tasks() -> pd.DataFrame:
 
 
 def student_home() -> None:
-    hero("学生工作台", f"你好，欢迎查看 {st.session_state['year']}", "在全校任务底座与个人课程示范之间切换，快速确定今天真正需要处理的事项。")
+    class_name = current_class_name()
+    hero("学生工作台", f"你好，欢迎查看 {st.session_state['year']}", "任务视图按登录账号所属班级隔离，只展示本班课程与个人任务。")
     if not year_ready():
         return
-    school_tab, personal_tab = st.tabs(
-        ["全校任务视图", "我的课程（示范）"], key="student_views", on_change="rerun"
-    )
-    if school_tab.open:
-        with school_tab:
-            tasks = school_tasks()
-            a, b, c = st.columns(3)
-            a.metric("统一任务", f"{len(tasks):,} 条")
-            b.metric("官方考表开课单位", "17 个", help="冻结口径：官方期末考表 930 场考试覆盖 17 个开课单位。")
-            c.metric("任务覆盖单位", f"{tasks['college'].nunique() if not tasks.empty else 0} 个", help="含规则生成的模拟任务，不等同于官方考表口径。")
-            deadlines = pd.to_datetime(tasks["deadline"], errors="coerce")
-            soon = int(((deadlines >= NOW) & (deadlines <= NOW + pd.Timedelta(days=7))).sum())
-            today = int((deadlines.dt.date == NOW.date()).sum())
-            d, e, f = st.columns(3)
-            d.metric("任务类型", f"{tasks['task_type'].nunique() if not tasks.empty else 0} 类")
-            e.metric("临近截止（7 天内）", f"{soon} 条", help="截止时间在当前参考时刻起 7 天内的任务。")
-            f.metric("今日到期", f"{today} 条", help="截止时间为今天的任务，优先处理。")
-            upcoming = tasks.assign(
-                _deadline=pd.to_datetime(tasks["deadline"], errors="coerce")
-            )
-            upcoming = upcoming[upcoming["_deadline"] >= NOW].sort_values("_deadline").drop(columns="_deadline")
-            st.markdown("### 近期全校任务")
-            if upcoming.empty:
-                st.info("当前没有即将截止的全校任务。")
-            else:
-                st.caption(f"按截止时间展示最近 {min(7, len(upcoming))} 条任务，每条均附完成入口。")
-                render_task_cards(upcoming, limit=7)
-            st.markdown("### 功能入口")
-            module_grid([
-                ("🗓️", "任务日历", "按日期查看考试、作业和练习。", "calendar"),
-                ("📚", "学科清单", "按开课单位与任务类型筛选。", "subjects"),
-                ("✅", "今日待办", "按紧急程度安排处理顺序。", "todo"),
-                ("🧾", "成绩与复查", "汇总成绩状态与复查入口。", "grades"),
-                ("🧠", "错题本", "归类错因并关联练习建议。", "wrongbook"),
-                ("📈", "分析", "查看个人冲突和负荷预警。", "analysis"),
-            ])
-    if personal_tab.open:
-        with personal_tab:
-            personal_overview()
+    all_tasks = read_csv(ALL_TASKS_CSV)
+    stats = class_view.class_match_stats(all_tasks, class_name)
+    tasks = class_view.class_tasks_view(class_name)
+    st.markdown(f"### 我的班级任务 · {class_name}")
+    a, b, c, d = st.columns(4)
+    a.metric("班级课程", f"{stats['total_courses']} 门")
+    b.metric("命中课程", f"{stats['matched_courses']} / {stats['total_courses']} 门")
+    c.metric("命中公开任务", f"{stats['matched_tasks']} 条")
+    d.metric("班级视图任务", f"{len(tasks)} 条", help="公开任务与个人任务合并去重后的数量。")
+    if stats["unmatched_courses"]:
+        st.info("以下课程暂无全校公开任务安排，以任课教师通知为准：" + "、".join(stats["unmatched_courses"]))
+    if tasks.empty:
+        st.info("当前班级暂无可显示任务。")
+    else:
+        upcoming = tasks.assign(_deadline=pd.to_datetime(tasks["deadline"], errors="coerce"))
+        upcoming = upcoming[upcoming["_deadline"] >= NOW].sort_values("_deadline").drop(columns="_deadline")
+        st.markdown("### 近期班级任务")
+        render_task_cards(upcoming, limit=7) if not upcoming.empty else st.info("当前没有即将截止的班级任务。")
+
+    st.markdown("### 个人预警（冻结分析口径）")
+    frozen_personal = read_csv(PERSONAL_CSV)
+    try:
+        frozen_conflicts = conflict.run(frozen_personal)
+        frozen_load = workload.run(frozen_personal)
+        x, y, z = st.columns(3)
+        x.metric("冲突提示", f"{len(frozen_conflicts)} 条")
+        y.metric("峰值负荷", f"{frozen_load['peak']['load']:.1f}")
+        z.metric("预警阈值", f"{frozen_load['threshold']:.1f}")
+    except (TypeError, ValueError):
+        st.caption("个人冻结分析暂不可用。")
+    st.markdown("### 功能入口")
+    module_grid([
+        ("🗓️", "任务日历", "按日期查看本班考试、作业和练习。", "calendar"),
+        ("📚", "班级任务筛选", "按课程、来源、紧急度与日期筛选。", "subjects"),
+        ("✅", "今日待办", "按紧急程度安排处理顺序。", "todo"),
+        ("🧾", "成绩与复查", "汇总成绩状态与复查入口。", "grades"),
+        ("🧠", "错题本", "归类错因并关联练习建议。", "wrongbook"),
+        ("📈", "分析", "查看个人冲突和负荷预警。", "analysis"),
+    ])
 
 
 def personal_overview() -> None:
@@ -409,7 +440,7 @@ def personal_overview() -> None:
     c.metric("开课单位", f"{courses['college'].nunique()} 个")
     grouped = courses.groupby("college")["course_name"].apply(lambda values: " · ".join(values)).reset_index()
     grouped.columns = ["开课单位", "课程"]
-    st.dataframe(grouped, hide_index=True, width="stretch", alt="按开课单位分组的个人课程")
+    st.dataframe(grouped, hide_index=True, width="stretch")
     st.markdown("### 今日待办与个人预警")
     graded = reminder.run(tasks, now=NOW)
     upcoming = graded[pd.to_datetime(graded["deadline"]) >= NOW].sort_values("deadline").head(5)
@@ -433,7 +464,7 @@ def personal_overview() -> None:
 
 def page_calendar() -> None:
     hero("学生端 · 任务日历", "按日期查看任务", "选择一天，集中查看对应考试、作业、练习与视频任务。")
-    tasks = school_tasks()
+    tasks = class_view.class_tasks_view(current_class_name())
     if tasks.empty:
         st.info("当前没有可显示的任务。")
         return
@@ -451,32 +482,52 @@ def page_calendar() -> None:
 
 
 def page_subjects() -> None:
-    hero("学生端 · 学科清单", "按学科聚合任务", "先选择开课单位，再按类型缩小范围。")
-    tasks = school_tasks()
+    hero("学生端 · 班级任务筛选", "多维筛选本班任务", "按课程、类型、来源、紧急程度和截止日期集中筛选，并导出当前结果。")
+    tasks = class_view.class_tasks_view(current_class_name())
     if tasks.empty:
         st.info("当前没有可显示的任务。")
         return
-    left, right = st.columns(2)
-    college = left.selectbox("开课单位", ["全部"] + sorted(tasks["college"].dropna().unique().tolist()))
-    task_type = right.selectbox("任务类型", ["全部"] + sorted(tasks["task_type"].dropna().unique().tolist()))
-    keyword = st.text_input("搜索课程或任务标题", placeholder="输入关键词，如 数据结构 / 作业")
-    view = tasks
-    if college != "全部":
-        view = view[view["college"] == college]
-    if task_type != "全部":
-        view = view[view["task_type"] == task_type]
-    if keyword.strip():
-        kw = keyword.strip()
-        view = view[
-            view["course_name"].astype(str).str.contains(kw, case=False, na=False)
-            | view["title"].astype(str).str.contains(kw, case=False, na=False)
-        ]
+    valid = tasks.copy()
+    valid["deadline"] = pd.to_datetime(valid["deadline"], errors="coerce")
+    valid = valid.dropna(subset=["deadline"])
+    if valid.empty:
+        st.info("当前任务缺少可用的截止日期，暂时无法筛选。")
+        return
+    graded = reminder.run(valid, now=NOW)
+    standard_types = {"考试", "作业", "练习", "视频"}
+    graded["_type_group"] = graded["task_type"].where(graded["task_type"].isin(standard_types), "自定义")
+    graded["_source_group"] = graded["source"].replace({"慕课系统": "慕课"})
+    left, middle, right = st.columns(3)
+    courses = left.multiselect("课程", sorted(graded["course_name"].dropna().unique()), key="class_filter_courses")
+    task_types = middle.multiselect("任务类型", ["考试", "作业", "练习", "视频", "自定义"], key="class_filter_types")
+    sources = right.multiselect(
+        "来源",
+        ["本科生院", "学习通", "PTA", "知到", "慕课", "阳光体育小程序", "教师录入"],
+        key="class_filter_sources",
+    )
+    low, high = graded["deadline"].min().date(), graded["deadline"].max().date()
+    urgency_col, date_col = st.columns([1, 2])
+    levels = urgency_col.multiselect("紧急程度", ["高", "中", "低"], key="class_filter_levels")
+    date_range = date_col.date_input("截止日期区间", value=(low, high), min_value=low, max_value=high, key="class_filter_dates")
+    view = graded
+    if courses:
+        view = view[view["course_name"].isin(courses)]
+    if task_types:
+        view = view[view["_type_group"].isin(task_types)]
+    if sources:
+        view = view[view["_source_group"].isin(sources)]
+    if levels:
+        view = view[view["level"].isin(levels)]
+    if isinstance(date_range, (tuple, list)) and len(date_range) == 2:
+        view = view[view["deadline"].dt.date.between(date_range[0], date_range[1])]
+    view = view.drop(columns=["_type_group", "_source_group"], errors="ignore")
     st.caption(f"筛选结果共 {len(view)} 条")
     if view.empty:
-        st.info("没有匹配的任务，换个关键词或放宽筛选条件试试。")
+        st.info("没有匹配的班级任务，请放宽筛选条件。")
     else:
-        st.caption(f"下方逐条展示前 {min(12, len(view))} 条，并在任务卡片底部标明入口。")
-        render_task_cards(view, limit=12)
+        data, filename, mime = build_excel_download(view, "我的班级任务_筛选结果.xlsx", DISPLAY_COLUMNS)
+        st.download_button("导出当前筛选结果", data=data, file_name=filename, mime=mime, type="primary")
+        st.dataframe(display_frame(view), hide_index=True, width="stretch")
 
 
 def page_todo() -> None:
@@ -508,7 +559,7 @@ def page_grades() -> None:
         return
     view = courses[["course_name", "college", "credit"]].copy()
     view["状态"] = "等待课程平台同步"
-    st.dataframe(view.rename(columns={"course_name": "课程", "college": "开课单位", "credit": "学分"}), hide_index=True, width="stretch", alt="个人课程的成绩同步状态")
+    st.dataframe(view.rename(columns={"course_name": "课程", "college": "开课单位", "credit": "学分"}), hide_index=True, width="stretch")
 
 
 def page_wrongbook() -> None:
@@ -518,7 +569,7 @@ def page_wrongbook() -> None:
         return
     result = wrongbook.run(pd.read_csv(WRONG_QUESTIONS_CSV))
     view = result["classified"]
-    st.dataframe(display_frame(view[["knowledge_point", "cause", "cause_explain", "recommended_practice"]]), hide_index=True, width="stretch", alt="错因分类及对应练习建议")
+    st.dataframe(display_frame(view[["knowledge_point", "cause", "cause_explain", "recommended_practice"]]), hide_index=True, width="stretch")
 
 
 def page_analysis() -> None:
@@ -541,24 +592,34 @@ def page_analysis() -> None:
     if conflicts.empty:
         st.success("未发现冲突。")
     else:
-        st.dataframe(display_frame(conflicts.astype(str)), hide_index=True, width="stretch", alt="个人任务冲突列表")
+        st.dataframe(display_frame(conflicts.astype(str)), hide_index=True, width="stretch")
     st.markdown("### 七日负荷")
     daily = result["daily"].rename(columns={"date": "日期", "load": "负荷", "over_threshold": "超过阈值"})
-    st.dataframe(daily, hide_index=True, width="stretch", alt="个人任务七日负荷与阈值状态")
+    st.dataframe(daily, hide_index=True, width="stretch")
 
 
 def teacher_courses() -> list[str]:
-    courses = read_csv(COURSES_OUTPUT)
-    return courses["course_name"].head(6).tolist() if not courses.empty else ["算法分析与设计"]
+    tasks = combined_teacher_tasks()
+    if not tasks.empty:
+        courses = tasks["课程"].dropna().astype(str).str.strip()
+        result = [course for course in courses.drop_duplicates().tolist() if course]
+        if result:
+            return result
+    return ["算法分析与设计"]
 
 
 def teacher_home() -> None:
     hero("教师工作台", f"统一管理 {st.session_state['year']} 的课程任务", "从一个清单查看、发布和导入任务；任务形式可以自定义，不强制套用模板。")
-    assigned = sum(item["status"] == "已分派" for item in st.session_state["dispatches"])
+    teacher = current_teacher_name()
+    assigned = sum(
+        item["status"] == "已分派" and item.get("teacher") == teacher
+        for item in st.session_state["dispatches"]
+    )
+    own_created = sum(item.get("teacher") == teacher for item in st.session_state["teacher_created"])
     a, b, c = st.columns(3)
     a.metric("所授课程", len(teacher_courses()))
     b.metric("待确认分派", assigned)
-    c.metric("自建任务", len(st.session_state["teacher_created"]))
+    c.metric("自建任务", own_created)
     st.markdown("### 全部教师模块")
     module_grid([
         ("📋", "我的课程任务", "统一清单查看课程任务和上级分派。", "teacher_tasks"),
@@ -567,19 +628,25 @@ def teacher_home() -> None:
         ("🧮", "成绩录入", "按课程进入成绩维护占位流程。", "grade_entry"),
     ], columns=4)
     st.markdown("### 待确认分派")
-    assigned_rows = [item for item in st.session_state["dispatches"] if item["status"] == "已分派"]
+    assigned_rows = [
+        item for item in st.session_state["dispatches"]
+        if item["status"] == "已分派" and item.get("teacher") == teacher
+    ]
     if not assigned_rows:
         st.success("当前没有待确认的分派。")
     else:
-        st.dataframe(display_frame(pd.DataFrame(assigned_rows)), hide_index=True, width="stretch", alt="等待教师确认的上级分派任务")
+        st.dataframe(display_frame(pd.DataFrame(assigned_rows)), hide_index=True, width="stretch")
 
 
 def combined_teacher_tasks() -> pd.DataFrame:
     rows = []
+    teacher = current_teacher_name()
     for item in st.session_state["dispatches"]:
-        rows.append({"课程": item["course"], "类型": item["task_type"], "任务": item["title"], "截止时间": item["deadline"], "状态": item["status"], "来源": "统一分派"})
+        if item.get("teacher") == teacher:
+            rows.append({"课程": item["course"], "类型": item["task_type"], "任务": item["title"], "截止时间": item["deadline"], "状态": item["status"], "来源": "统一分派", "教师": teacher})
     for item in st.session_state["teacher_created"]:
-        rows.append({"课程": item["course"], "类型": item["task_type"], "任务": item["title"], "截止时间": item["deadline"], "状态": item["status"], "来源": "教师创建"})
+        if item.get("teacher") == teacher:
+            rows.append({"课程": item["course"], "类型": item["task_type"], "任务": item["title"], "截止时间": item["deadline"], "状态": item["status"], "来源": "教师创建", "教师": teacher})
     return pd.DataFrame(rows)
 
 
@@ -589,8 +656,13 @@ def page_teacher_tasks() -> None:
     if view.empty:
         st.info("任务清单为空，可前往“发布任务”新增。")
     else:
-        st.dataframe(view, hide_index=True, width="stretch", alt="教师课程统一任务清单")
-    pending = [item for item in st.session_state["dispatches"] if item["status"] == "已分派"]
+        data, filename, mime = build_excel_download(view, "本人课程任务报表.xlsx")
+        st.download_button("导出本人课程任务报表", data=data, file_name=filename, mime=mime, type="primary")
+        st.dataframe(view, hide_index=True, width="stretch")
+    pending = [
+        item for item in st.session_state["dispatches"]
+        if item["status"] == "已分派" and item.get("teacher") == current_teacher_name()
+    ]
     if pending:
         st.markdown("### 确认上级分派")
         selected_id = st.selectbox("选择分派任务", [item["id"] for item in pending], format_func=lambda value: next(f"{i['course']} · {i['title']}" for i in pending if i["id"] == value))
@@ -634,6 +706,7 @@ def publish_form() -> None:
     st.session_state["teacher_created"].append({
         "course": course, "task_type": task_type, "title": title.strip(),
         "deadline": parsed.strftime("%Y-%m-%d %H:%M"), "description": description.strip(), "status": "已发布",
+        "teacher": current_teacher_name(),
     })
     st.success("任务已加入统一清单。")
 
@@ -664,13 +737,14 @@ def page_import() -> None:
     if invalid.any():
         st.error(f"有 {int(invalid.sum())} 行截止时间无效。")
         return
-    st.dataframe(display_frame(frame.head(20)), hide_index=True, width="stretch", alt="待批量导入的课程任务预览")
+    st.dataframe(display_frame(frame.head(20)), hide_index=True, width="stretch")
     if st.button("确认导入", type="primary"):
         for _, row in frame.iterrows():
             st.session_state["teacher_created"].append({
                 "course": str(row["course"]), "task_type": str(row["task_type"]),
                 "title": str(row["title"]), "deadline": pd.Timestamp(row["deadline"]).strftime("%Y-%m-%d %H:%M"),
                 "description": str(row.get("description", "")), "status": "已发布",
+                "teacher": current_teacher_name(),
             })
         st.success(f"已导入 {len(frame)} 条任务。")
 
@@ -690,6 +764,8 @@ def admin_home() -> None:
     c.metric("已发布", sum(item["status"] == "已发布" for item in dispatches))
     st.markdown("### 全部管理员模块")
     module_grid([
+        ("🏫", "全校任务总览", "查看全校任务指标并导出报表。", "school_overview"),
+        ("🏷️", "班级管理", "维护班级与真实选课清单。", "class_manage"),
         ("🗂️", "年份配置", "新增或编辑学年学期及课程文件。", "years"),
         ("📨", "任务分派", "按学科、课程和教师统一下发。", "dispatch"),
         ("🔎", "分派状态总览", "追踪已分派、已发布与已截止。", "dispatch_status"),
@@ -698,7 +774,79 @@ def admin_home() -> None:
     ])
     st.markdown("### 流程状态")
     status_counts = pd.Series([item["status"] for item in dispatches]).value_counts().rename_axis("状态").reset_index(name="数量")
-    st.dataframe(status_counts, hide_index=True, width="stretch", alt="管理员任务分派状态数量")
+    st.dataframe(status_counts, hide_index=True, width="stretch")
+
+
+def page_school_overview() -> None:
+    hero("管理员端 · 全校任务总览", "全校任务与官方考表口径", "全校数据仅对管理员开放，可查看近期任务并导出任务和冲突报表。")
+    tasks = read_csv(ALL_TASKS_CSV)
+    exams = read_csv(REAL_EXAMS_CSV)
+    actual_units = exams["college"].nunique() if "college" in exams else 0
+    actual_courses = exams["course_code"].nunique() if "course_code" in exams else 0
+    deadlines = pd.to_datetime(tasks.get("deadline", pd.Series(dtype="object")), errors="coerce")
+    soon = int(((deadlines >= NOW) & (deadlines <= NOW + pd.Timedelta(days=7))).sum())
+    today = int((deadlines.dt.date == NOW.date()).sum()) if not deadlines.empty else 0
+    a, b, c = st.columns(3)
+    a.metric("统一任务", "1,167 条", help=f"冻结口径为 1,167 条；当前文件读取 {len(tasks):,} 条。")
+    b.metric("官方考表开课单位", "17 个", help=f"冻结口径为 17 个；当前按开课单位去重得到 {actual_units} 个。")
+    c.metric("官方课程", "211 门", help=f"冻结口径按课程代码去重；当前计算得到 {actual_courses} 门。")
+    d, e, f = st.columns(3)
+    d.metric("任务类型", f"{tasks['task_type'].nunique() if 'task_type' in tasks else 0} 类")
+    e.metric("临近截止（7 天内）", f"{soon} 条")
+    f.metric("今日到期", f"{today} 条")
+
+    if st.button("导出全校任务 Excel", type="primary", help="报告含全校任务与冲突列表两个工作表；首次生成需要执行全量冲突检测。"):
+        with st.spinner("正在生成全校任务与冲突报告…"):
+            try:
+                conflicts = conflict.run(tasks) if not tasks.empty else pd.DataFrame()
+            except (TypeError, ValueError) as exc:
+                st.error(f"冲突报告生成失败：{exc}")
+            else:
+                st.session_state["school_export"] = build_excel_download(
+                    {"全校任务": tasks, "冲突列表": conflicts},
+                    "全校任务与冲突报告.xlsx",
+                    DISPLAY_COLUMNS,
+                )
+    if "school_export" in st.session_state:
+        data, filename, mime = st.session_state["school_export"]
+        st.download_button("下载全校任务 Excel", data=data, file_name=filename, mime=mime)
+    upcoming = tasks.assign(_deadline=deadlines)
+    upcoming = upcoming[upcoming["_deadline"] >= NOW].sort_values("_deadline").drop(columns="_deadline")
+    st.markdown("### 近期全校任务")
+    if upcoming.empty:
+        st.info("当前没有即将截止的全校任务。")
+    else:
+        render_task_cards(upcoming, limit=7)
+
+
+def page_class_manage() -> None:
+    hero("管理员端 · 班级管理", "维护班级与课程注册表", "默认班级使用真实选课清单；新增班级会保存独立 CSV，不修改原始示范课程文件。")
+    registry = load_class_registry()
+    st.markdown("### 已注册班级")
+    if not registry:
+        st.info("当前没有班级记录。")
+    for class_name, courses in registry.items():
+        with st.expander(f"{class_name} · {len(courses)} 门课程", expanded=class_name == DEFAULT_CLASS_NAME):
+            st.dataframe(display_frame(courses), hide_index=True, width="stretch")
+
+    st.markdown("### 新增或更新班级")
+    with st.form("class_upload_form"):
+        class_name = st.text_input("班级名", placeholder="例如：信息工程学院·2026级数据科学实验班")
+        upload = st.file_uploader("上传选课 CSV", type=["csv"], help="必要字段：course_name、college、course_code、credit")
+        submitted = st.form_submit_button("保存班级", type="primary")
+    if not submitted:
+        return
+    if upload is None:
+        st.error("请先上传选课 CSV。")
+        return
+    try:
+        courses = pd.read_csv(upload)
+        target = class_view.register_class(class_name, courses)
+    except (UnicodeDecodeError, pd.errors.ParserError, ValueError, OSError) as exc:
+        st.error(f"班级保存失败：{exc}")
+        return
+    st.success(f"班级已保存，共 {len(courses)} 门课程；文件：{target.relative_to(ROOT).as_posix()}")
+    st.rerun()
 
 
 def safe_data_reference(value: str) -> str | None:
@@ -715,7 +863,7 @@ def safe_data_reference(value: str) -> str | None:
 def page_years() -> None:
     hero("管理员端 · 年份配置", "维护学年学期入口", "可上传 CSV/XLSX 课程清单，或填写工程内相对路径；未配置年份会对其他角色显示空状态。")
     configs = st.session_state["year_configs"]
-    st.dataframe(pd.DataFrame(configs).rename(columns={"label": "学年学期", "data_ref": "课程文件", "configured": "已配置"}), hide_index=True, width="stretch", alt="管理员维护的学年学期配置")
+    st.dataframe(pd.DataFrame(configs).rename(columns={"label": "学年学期", "data_ref": "课程文件", "configured": "已配置"}), hide_index=True, width="stretch")
     add_tab, edit_tab = st.tabs(["新增学期", "编辑配置"])
     with add_tab:
         with st.form("add_year", clear_on_submit=True):
@@ -811,7 +959,7 @@ def page_dispatch_status() -> None:
         "id": "编号", "course": "课程", "subject": "学科", "task_type": "类型",
         "title": "任务", "deadline": "截止时间", "description": "说明",
         "teacher": "任课教师", "status": "状态",
-    }), hide_index=True, width="stretch", alt="多层级任务分派状态总览")
+    }), hide_index=True, width="stretch")
     st.markdown("**流转规则：** 已分派 → 教师确认/编辑 → 已发布 → 到期后已截止")
 
 
@@ -824,7 +972,8 @@ PAGE_FUNCS = {
     "calendar": page_calendar, "subjects": page_subjects, "todo": page_todo,
     "my_courses": page_my_courses, "grades": page_grades, "wrongbook": page_wrongbook,
     "analysis": page_analysis, "teacher_tasks": page_teacher_tasks, "publish": page_publish,
-    "import": page_import, "grade_entry": page_grade_entry, "years": page_years,
+    "import": page_import, "grade_entry": page_grade_entry,
+    "school_overview": page_school_overview, "class_manage": page_class_manage, "years": page_years,
     "dispatch": page_dispatch, "dispatch_status": page_dispatch_status, "users": page_users,
 }
 

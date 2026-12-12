@@ -13,19 +13,15 @@ from __future__ import annotations
 import base64
 import os
 import re
-from pathlib import Path
 
 from docx import Document
 from docx.oxml.ns import qn
 from docx.table import Table
+from config import ROOT
 
 LITE = os.environ.get("HTML_LITE") == "1"
-DOCX = Path(r"C:\Users\LMZ\Desktop\大二期末\大数据Python期末作业\学号待替换_姓名待替换_课程任务统一管理平台\report.docx")
-OUT = (
-    Path(r"C:\Users\LMZ\Desktop\report_formatted.html")
-    if LITE
-    else Path(r"C:\Users\LMZ\WorkBuddy\2026-12-08-21-36-13\course_task_hub\report_formatted.html")
-)
+DOCX = ROOT / "report.docx"
+OUT = ROOT / ("report_formatted_lite.html" if LITE else "report_formatted.html")
 
 CN = "Times New Roman, SimSun, 宋体, serif"
 CN_HEI = "Times New Roman, SimHei, 黑体, sans-serif"
