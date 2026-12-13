@@ -33,3 +33,8 @@ data/processed/*.sqlite3*
 data/processed/*.json
 data/processed/class_*.csv
 data/processed/20*_*.xlsx
+
+# 大体积交付素材（桌面已备份，不进仓库以免云端构建变慢/失败）
+delivery/*.zip
+delivery/*.mp4
+report.pdf
